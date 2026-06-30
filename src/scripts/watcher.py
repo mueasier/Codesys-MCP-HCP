@@ -148,6 +148,7 @@ try:
                 raise IOError("Script file not found: %s" % script_path)
             with open(script_path, "rb") as f:
                 script_code = f.read().decode('utf-8')
+                script_code = script_code.replace('\r\n', '\n').replace('\r', '\n')
         except Exception as read_err:
             _log("Error reading command: %s" % read_err)
             atomic_write(result_path, json.dumps({

@@ -62,7 +62,9 @@ export class ScriptManager {
     if (!fs.existsSync(filePath)) {
       throw new Error(`Script template not found: ${filePath}`);
     }
-    return fs.readFileSync(filePath, 'utf-8');
+    return fs.readFileSync(filePath, 'utf-8')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n');
   }
 
   /**
@@ -117,3 +119,4 @@ export class ScriptManager {
     return this.interpolate(combined, params);
   }
 }
+

@@ -61,6 +61,10 @@ async function atomicWrite(filePath: string, content: string): Promise<void> {
   fs.renameSync(tmpPath, filePath);
 }
 
+function normalizePythonSource(content: string): string {
+  return content.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+}
+
 export class IpcClient {
   private config: IpcConfig;
   private mutex = new AsyncMutex();
@@ -123,7 +127,7 @@ export class IpcClient {
     ipcLog.debug(`Sending command ${requestId}`);
 
     // Step 1: Write .py script file with fsync
-    await atomicWrite(scriptPath, scriptContent);
+    await atomicWrite(scriptPath, normalizePythonSource(scriptContent));
 
     // Step 2: Write .command.json (triggers watcher)
     const command: IpcCommand = {
@@ -237,3 +241,4 @@ export class IpcClient {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 }
+

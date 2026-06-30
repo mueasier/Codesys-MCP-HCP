@@ -27,6 +27,15 @@ describe('E2E Script Preparation', () => {
     expect(script).toContain('SCRIPT_SUCCESS');
   });
 
+  it('open_project script uses LF-only source for IronPython exec', () => {
+    const script = mgr.prepareScriptWithHelpers(
+      'open_project',
+      { PROJECT_FILE_PATH: 'C:\\Projects\\Test.project' },
+      ['_text_utils', 'ensure_project_open']
+    );
+    expect(script).not.toContain('\r');
+  });
+
   it('create_pou script prepares with both helpers', () => {
     const script = mgr.prepareScriptWithHelpers(
       'create_pou',
