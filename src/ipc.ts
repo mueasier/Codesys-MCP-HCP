@@ -17,6 +17,15 @@ export const DEFAULT_IPC_CONFIG: Omit<IpcConfig, 'baseDir'> = {
   deleteResultAfterRead: true,
 };
 
+export interface IpcReadySignal {
+  pid: number;
+  ipc_dir: string;
+  timestamp: number;
+  version?: string;
+  python_version?: string;
+  platform?: string;
+}
+
 /**
  * Async mutex for serializing commands.
  * Ensures only one command is in-flight at a time.
@@ -88,6 +97,30 @@ export class IpcClient {
   async isReady(): Promise<boolean> {
     const signalPath = path.join(this.config.baseDir, 'ready.signal');
     return fs.existsSync(signalPath);
+  }
+
+  /** Read a complete ready signal for this IPC session. */
+  async readReadySignal(): Promise<IpcReadySignal | null> {
+    const signalPath = path.join(this.config.baseDir, 'ready.signal');
+    if (!fs.existsSync(signalPath)) return null;
+
+    try {
+      const parsed = JSON.parse(fs.readFileSync(signalPath, 'utf-8')) as Partial<IpcReadySignal>;
+      if (!Number.isSafeInteger(parsed.pid) || (parsed.pid ?? 0) <= 0) return null;
+      if (typeof parsed.ipc_dir !== 'string' || !Number.isFinite(parsed.timestamp) ||
+          (parsed.timestamp ?? 0) <= 0) return null;
+
+      const expectedDir = path.resolve(this.config.baseDir);
+      const signalDir = path.resolve(parsed.ipc_dir);
+      const sameDir = process.platform === 'win32'
+        ? expectedDir.toLowerCase() === signalDir.toLowerCase()
+        : expectedDir === signalDir;
+      if (!sameDir) return null;
+
+      return parsed as IpcReadySignal;
+    } catch {
+      return null;
+    }
   }
 
   /** Write terminate.signal to request watcher shutdown */

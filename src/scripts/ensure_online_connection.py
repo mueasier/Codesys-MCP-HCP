@@ -13,7 +13,7 @@
 #       the IDE-internal _executionStack is populated. Every online
 #       op (login, start, stop, read_value, set_prepared_value,
 #       force_prepared_values, create_boot_application, ...) should
-#       be invoked via with_executor — without it, calls can hit
+#       be invoked via with_executor - without it, calls can hit
 #       "Stack empty" the same way create_online_application does.
 #
 #   - resolve_device_address(primary_project)
@@ -122,6 +122,18 @@ def with_executor(fn, *args):
                 delattr(_b, _n)
             except Exception:
                 pass
+
+
+def _is_stack_empty_error(error):
+    """Return True for English and Chinese executor-stack errors."""
+    try:
+        message = unicode(error).lower()
+    except Exception:
+        message = str(error).lower()
+    return (
+        'stack empty' in message
+        or u'\u5806\u6808\u4e3a\u7a7a' in message
+    )
 
 
 def resolve_device_address(primary_project):
@@ -277,8 +289,7 @@ def ensure_online_connection(primary_project):
             print("DEBUG: create_online_application OK (direct)")
             return oa, target_app
     except Exception as direct_err:
-        msg = str(direct_err)
-        if 'Stack empty' not in msg:
+        if not _is_stack_empty_error(direct_err):
             # Genuine error (auth/network/version/...). Surface as-is.
             raise RuntimeError(
                 "create_online_application failed for '%s': %s. For "
@@ -296,7 +307,7 @@ def ensure_online_connection(primary_project):
             "create_online_application raised 'Stack empty' and the "
             "ExecuteSource fallback is unavailable (scriptengine."
             "online._executor field could not be resolved via "
-            "reflection — likely renamed in this CODESYS version). "
+            "reflection - likely renamed in this CODESYS version). "
             "Manual workaround: click Online -> Login once in the "
             "IDE for this session."
         )

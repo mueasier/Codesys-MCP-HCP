@@ -48,9 +48,14 @@ describe('ScriptManager', () => {
     expect(result).toBe('s = "line1\\nline2"');
   });
 
-  it('{KEY:raw} bypasses escaping for code-block embedding', () => {
-    const result = mgr.interpolate('code = {C:raw}', { C: 'print("hi")' });
-    expect(result).toBe('code = print("hi")');
+  it('{KEY:raw} emits an ASCII-safe IronPython unicode literal body', () => {
+    const value = '\u4e2d\u6587\nsay """ C:\\Temp \u{1F600}';
+    const result = mgr.interpolate('code = u"""{C:raw}"""', { C: value });
+
+    expect(result).toBe(
+      'code = u"""\\u4e2d\\u6587\\nsay \\"\\"\\" C:\\\\Temp \\U0001f600"""'
+    );
+    expect([...result].every((char) => char.charCodeAt(0) <= 0x7F)).toBe(true);
   });
 
   it('does not interpret $ in value as a regex backref', () => {

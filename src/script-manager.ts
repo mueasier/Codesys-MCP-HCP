@@ -28,24 +28,36 @@ function pyEscape(s: string): string {
  *
  * Raw substitution is only used by set_pou_code for declaration/implementation
  * code bodies. In Python 2, u"""...""" strings interpret backslash escapes
- * (\n → newline, \uXXXX → unicode char), so we must escape literal backslashes
+ * (\n -> newline, \uXXXX -> unicode char), so we must escape literal backslashes
  * in the content. Non-ASCII characters are converted to \uXXXX / \UXXXXXXXX
  * escapes so the generated Python source stays ASCII-only and produces correct
  * unicode strings for the CODESYS .NET API.
  */
 function pyRawEscape(s: string): string {
-  // Escape backslashes first so literal \n, \t, \u etc. in the content
-  // aren't interpreted as escapes by Python's u"""...""" parser.
-  let result = s.replace(/\\/g, '\\\\');
-  // Convert non-ASCII characters to Python unicode escapes.
-  // Uses codePointAt to correctly handle supplementary-plane characters.
-  return result.replace(/[^\x00-\x7F]/g, (c) => {
-    const cp = c.codePointAt(0)!;
-    if (cp <= 0xFFFF) {
-      return '\\u' + cp.toString(16).padStart(4, '0');
+  let result = '';
+  for (const char of s) {
+    const cp = char.codePointAt(0)!;
+    if (char === '\\') {
+      result += '\\\\';
+    } else if (char === '"') {
+      result += '\\"';
+    } else if (char === '\n') {
+      result += '\\n';
+    } else if (char === '\r') {
+      result += '\\r';
+    } else if (char === '\t') {
+      result += '\\t';
+    } else if (cp < 0x20 || cp === 0x7F) {
+      result += '\\x' + cp.toString(16).padStart(2, '0');
+    } else if (cp <= 0x7F) {
+      result += char;
+    } else if (cp <= 0xFFFF) {
+      result += '\\u' + cp.toString(16).padStart(4, '0');
+    } else {
+      result += '\\U' + cp.toString(16).padStart(8, '0');
     }
-    return '\\U' + cp.toString(16).padStart(8, '0');
-  });
+  }
+  return result;
 }
 
 export class ScriptManager {

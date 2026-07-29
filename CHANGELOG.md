@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0.hcp
+
+### Fixed
+
+- Serialize persistent launches by CODESYS path and profile, validate ready signals, and adopt matching live sessions so concurrent Codex clients do not start duplicate IDE instances.
+- Fall back from a direct Node.js spawn to Node's platform shell when the vendor executable rejects `CreateProcess`, while retaining the real IDE PID from the watcher ready signal.
+- Detach on stdio EOF and preserve shared CODESYS sessions, preventing short-lived MCP clients from remaining alive after their caller exits.
+- Unified the Windows Chinese-encoding and HCP Works3 online-executor fixes. IronPython templates are now strictly ASCII-only without encoding headers, while `set_pou_code` Unicode bodies are emitted with ASCII `\u` / `\U` escapes.
+- Recognize both English `Stack empty` and HCP's Chinese-localized `堆栈为空` before entering the existing `ExecuteSource` fallback. This restores connect, state, download, start/stop, variable read/write, and monitoring on HCP Works3.
+- `disconnect_from_device` now uses the same executor fallback and verifies `is_logged_in` after logout instead of reporting success when the localized stack error prevented logout.
+- Document that force release is two-step: `set_unforce_value(name)` stages the release and `force_prepared_values()` applies it.
+
+### Verified
+
+- Live-tested on `HCP Works3 V1.4.0` with local `CODESYS Control Win V3 x64`: connect, state, auto-download, stop/start, `test.b` read/write/monitor, force cleanup, and Chinese POU write/readback all passed.
+
 ## 0.6.3 — 2026-05-20
 
 Bug-fix release. Unblocks every online tool against a real PLC. Three independent bugs in the V3-scripting-driven online path were combining to make `connect_to_device`, `download_to_device`, `start_stop_application`, `get_application_state`, `read_variable`, `write_variable`, and `monitor_variables` fail when invoked through MCP (IPC-driven scripting) against actual hardware. Verified end-to-end on V3 SP16 P5 against an ifm AE3100 IIoT Controller.

@@ -12,17 +12,21 @@ $serverTs   = Join-Path $repo 'src\server.ts'
 
 $failed = $false
 
-# 1. ASCII-only check on every .py file. IronPython 2.7 rejects non-ASCII
-#    source unless the file has a "# -*- coding: utf-8 -*-" header. Em-dash
-#    smart-quotes from copy-paste are the most common offender.
+# 1. ASCII-only check on every .py file. Generated scripts are concatenated,
+#    so a per-template encoding header is not reliable. Keep every template
+#    ASCII. Em-dashes and smart quotes from copy-paste are common offenders.
 Write-Host '== ASCII check ==' -ForegroundColor Cyan
 $pyFiles = Get-ChildItem -Path $scriptsDir -Filter '*.py' -Recurse
 foreach ($f in $pyFiles) {
     $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
-    $hasHeader = (Get-Content -LiteralPath $f.FullName -TotalCount 2) -join "`n" -match 'coding[:=]\s*utf-8'
+    $firstTwoLines = (Get-Content -LiteralPath $f.FullName -TotalCount 2) -join "`n"
+    $hasEncodingHeader = $firstTwoLines -match 'coding[:=]\s*utf-8'
     $nonAscii = $bytes | Where-Object { $_ -gt 0x7F }
-    if ($nonAscii -and -not $hasHeader) {
-        Write-Host ("  FAIL: {0} contains non-ASCII bytes without a utf-8 coding header" -f $f.Name) -ForegroundColor Red
+    if ($nonAscii) {
+        Write-Host ("  FAIL: {0} contains non-ASCII bytes" -f $f.Name) -ForegroundColor Red
+        $failed = $true
+    } elseif ($hasEncodingHeader) {
+        Write-Host ("  FAIL: {0} contains a forbidden encoding header" -f $f.Name) -ForegroundColor Red
         $failed = $true
     } else {
         Write-Host ("  OK  : {0}" -f $f.Name) -ForegroundColor DarkGray

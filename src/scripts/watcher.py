@@ -75,20 +75,7 @@ try:
                         raise
                     time.sleep(0.05 * (attempt + 1))
 
-    # --- Write ready signal EARLY (before .NET imports) ---
-    ready_path = os.path.join(IPC_BASE_DIR, "ready.signal")
-    info = {
-        "version": WATCHER_VERSION,
-        "python_version": sys.version,
-        "platform": sys.platform,
-        "ipc_dir": IPC_BASE_DIR,
-        "timestamp": time.time(),
-        "pid": os.getpid(),
-    }
-    atomic_write(ready_path, json.dumps(info, indent=2))
-    print("[WATCHER] Ready signal written to %s" % ready_path)
-
-    # --- Import .NET threading (after ready signal) ---
+    # --- Import .NET threading ---
     _write_error("About to import clr")
     import clr
     _write_error("clr imported OK")
@@ -294,6 +281,19 @@ try:
     t = Thread(ThreadStart(worker))
     t.IsBackground = True
     t.Start()
+
+    # Publish readiness only after imports and worker startup succeed.
+    ready_path = os.path.join(IPC_BASE_DIR, "ready.signal")
+    info = {
+        "version": WATCHER_VERSION,
+        "python_version": sys.version,
+        "platform": sys.platform,
+        "ipc_dir": IPC_BASE_DIR,
+        "timestamp": time.time(),
+        "pid": os.getpid(),
+    }
+    atomic_write(ready_path, json.dumps(info, indent=2))
+    print("[WATCHER] Ready signal written to %s" % ready_path)
 
     import System
     System.GC.KeepAlive(t)

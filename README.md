@@ -110,7 +110,7 @@ Environment variables:
 | `set_simulation_mode` | Toggle device-level simulation mode |
 | `get_application_state` | Report run / stop / exception plus login status |
 | `read_variable` | Read a live variable. Path: `GVL.var` / `PRG.var` / `GVL.s.aRoi[0].field` (no `Application.` prefix) |
-| `write_variable` | Write via `set_prepared_value` + `force_prepared_values`. The variable is FORCED until unforced or runtime restart |
+| `write_variable` | Write via `set_prepared_value` + `force_prepared_values`. Release with `set_unforce_value` + `force_prepared_values`, or restart the runtime |
 | `download_to_device` | Download compiled application. `mode`: `auto` (default), `online_change`, or `full`. Boot application created after login. 120s timeout |
 | `start_stop_application` | Start or stop the PLC application |
 | `monitor_variables` | Sample one or more variables at a fixed interval. Duration capped at 60s, `intervalMs` floor 10ms |

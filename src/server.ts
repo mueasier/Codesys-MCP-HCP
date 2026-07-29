@@ -1040,7 +1040,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
       const escaped = resolvePath(args.projectFilePath, workspaceDir);
       const script = scriptManager.prepareScriptWithHelpers(
         'disconnect_from_device', { PROJECT_FILE_PATH: escaped },
-        ['ensure_project_open']
+        ['ensure_project_open', 'ensure_online_connection']
       );
       const result = await executor.executeScript(script);
       return formatToolResponse(result, `Disconnected from device for ${args.projectFilePath}.`);
@@ -1904,20 +1904,33 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
 
   // ─── Graceful Shutdown ───────────────────────────────────────────────
 
-  const shutdown = async () => {
-    serverLog.info('Shutdown signal received');
+  let shuttingDown = false;
+  const shutdown = async (preserveSession: boolean, reason: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    serverLog.info(`Shutdown requested: ${reason}`);
     if (launcher) {
-      try {
-        await launcher.shutdown();
-      } catch {
-        serverLog.warn('Launcher shutdown failed during signal handler');
+      if (preserveSession || config.keepAlive || !launcher.ownsCurrentSession()) {
+        launcher.detach();
+      } else {
+        try {
+          await launcher.shutdown();
+        } catch {
+          serverLog.warn('Launcher shutdown failed during server exit');
+        }
       }
     }
     process.exit(0);
   };
 
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  // The SDK stdio transport does not listen for stdin EOF. Without this,
+  // short-lived Codex agents leave their MCP server and health timer alive.
+  // Preserve the shared CODESYS session on client disconnect; an explicit
+  // shutdown_codesys tool call remains the global shutdown operation.
+  process.stdin.once('end', () => { void shutdown(true, 'stdio EOF'); });
+  process.stdin.once('close', () => { void shutdown(true, 'stdio closed'); });
+  process.on('SIGINT', () => { void shutdown(false, 'SIGINT'); });
+  process.on('SIGTERM', () => { void shutdown(false, 'SIGTERM'); });
   process.on('unhandledRejection', (reason) => {
     serverLog.error(`Unhandled rejection: ${reason}`);
   });

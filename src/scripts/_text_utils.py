@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 # Shared text-encoding helpers for IronPython 2.7 inside CODESYS.
 # Prepended to other scripts via ScriptManager.prepareScriptWithHelpers.
 
@@ -20,7 +19,7 @@ def _to_unicode(s):
         return s.decode('utf-8')
     except UnicodeDecodeError:
         try:
-            return s.decode('cp936')       # GBK — Chinese Windows
+            return s.decode('cp936')       # GBK - Chinese Windows
         except UnicodeDecodeError:
             try:
                 return s.decode('cp1252')  # Western European Windows

@@ -119,6 +119,8 @@ The `add_device.py`, `set_device_parameter.py`, `list_device_repository.py`, `cr
 11. **`is_simulation_mode` getter returns `None`** on the ifm AE3100 device descriptor (and probably others). The setter works; verification has to come from compile + Online -> Login working.
 12. **`se.system.execute_on_primary_thread()` is gone in SP21+.** The current watcher's marshalling call (watcher.py:230) raises on SP21 P5 and SP22 P1; the SP21 P5 stub `ScriptLib/Stubs/scriptengine/ScriptSystem.pyi` has zero matches for `primary_thread|invoke|marshal|dispatch|defer|async`. Persistent mode boots cleanly (ready.signal fires before the first marshal) and then every tool call fails with `Marshal error: The functionality 'system.execute_on_primary_thread(...)' is no longer supported`. **There is no per-command auto-fallback** — `--fallback-headless` is launch-time only. Workarounds: (a) restart with `--mode headless` (CODESYS spawns per-command, no marshalling, works on SP21+), or (b) apply the watcher rewrite documented in the deferred-work section. SP21 P3 specifically is the user's stated production target but has NOT been empirically verified by the fork; the breakpoint between P0 and P5 is unknown. If you're on SP21 and getting "Marshal error", that's this issue.
 
+13. **`write_variable` force release is also two-step.** `set_unforce_value(name)` only stages the release; call `force_prepared_values()` afterwards to apply it. Calling only `set_unforce_value` leaves a pending `<Unf.>` entry in the IDE and the variable remains forced.
+
 ## Development workflow
 
 ```powershell
@@ -128,7 +130,7 @@ pwsh dev/check-scripts.ps1
 # Build (cleans dist/, runs tsc, copies scripts/)
 npm run build
 
-# All tests (39 currently)
+# All tests (47 currently)
 npm test
 
 # Type check only

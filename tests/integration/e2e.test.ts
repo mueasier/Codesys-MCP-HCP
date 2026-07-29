@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import * as fs from 'fs';
 import * as path from 'path';
 import { ScriptManager } from '../../src/script-manager';
 
@@ -36,6 +37,38 @@ describe('E2E Script Preparation', () => {
     expect(script).not.toContain('\r');
   });
 
+  it('keeps every IronPython template ASCII-only without coding headers', () => {
+    const violations = fs.readdirSync(scriptsDir)
+      .filter((name) => name.endsWith('.py'))
+      .filter((name) => {
+        const content = fs.readFileSync(path.join(scriptsDir, name));
+        const firstTwoLines = content.toString('ascii').split(/\r?\n/, 2).join('\n');
+        return content.some((byte) => byte > 0x7F)
+          || /coding[:=]\s*utf-8/.test(firstTwoLines);
+      });
+
+    expect(violations).toEqual([]);
+  });
+
+  it('recognizes English and escaped Chinese stack-empty errors', () => {
+    const helper = mgr.loadTemplate('ensure_online_connection');
+
+    expect(helper).toContain("'stack empty' in message");
+    expect(helper).toContain("u'\\u5806\\u6808\\u4e3a\\u7a7a' in message");
+  });
+
+  it('disconnect uses executor fallback and verifies logout', () => {
+    const script = mgr.prepareScriptWithHelpers(
+      'disconnect_from_device',
+      { PROJECT_FILE_PATH: 'C:\\test.project' },
+      ['ensure_project_open', 'ensure_online_connection']
+    );
+
+    expect(script).toContain('def _is_stack_empty_error');
+    expect(script).toContain('with_executor(online_app.logout)');
+    expect(script).toContain('logged_in_after');
+  });
+
   it('create_pou script prepares with both helpers', () => {
     const script = mgr.prepareScriptWithHelpers(
       'create_pou',
@@ -54,11 +87,9 @@ describe('E2E Script Preparation', () => {
     expect(script).toContain('POU_TYPE_STR = "Program"');
   });
 
-  it('set_pou_code script handles code content via central pyEscape', () => {
-    // server.ts now relies on ScriptManager.interpolate to handle Python escape;
-    // callers no longer need to pre-escape backslashes or triple-quotes.
+  it('set_pou_code emits ASCII source for Unicode code content', () => {
     const declCode = 'VAR\n  x : INT;\nEND_VAR';
-    const implCode = 'x := 42;';
+    const implCode = 'x := 42; // \u4e2d\u6587';
 
     const script = mgr.prepareScriptWithHelpers(
       'set_pou_code',
@@ -71,9 +102,9 @@ describe('E2E Script Preparation', () => {
       ['_text_utils', 'ensure_project_open', 'find_object_by_path']
     );
     expect(script).toContain('Application/MyPOU');
-    expect(script).toContain('x := 42;');
-    // Newlines in the declaration come through as \n escapes in the source.
+    expect(script).toContain('x := 42; // \\u4e2d\\u6587');
     expect(script).toContain('VAR\\n  x : INT;\\nEND_VAR');
+    expect([...script].every((char) => char.charCodeAt(0) <= 0x7F)).toBe(true);
   });
 
   it('check_status script has no placeholders after load', () => {
