@@ -20,9 +20,9 @@ try:
     interval_ms = int(INTERVAL_MS_STR)
     if interval_ms < 10:
         interval_ms = 10  # cap floor - any tighter and we just spin
-    # Hard cap on duration to stay well under the watcher's 120s primary-thread
-    # WaitOne timeout. 60s is plenty for tuning; longer sessions should call
-    # monitor_variables in a loop client-side.
+    # Hard cap on duration to stay under the MCP command timeout. 60s is
+    # plenty for tuning; longer sessions should call monitor_variables in a
+    # loop client-side.
     if duration_ms > 60000:
         duration_ms = 60000
     if duration_ms < interval_ms:

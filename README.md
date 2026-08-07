@@ -8,7 +8,8 @@ Unlike headless-only wrappers that spawn a new `--noUI` CODESYS process per comm
 
 - Windows
 - Node.js 18+
-- CODESYS V3.5 **SP19 or SP20** for persistent mode. **SP21+ runs only in headless mode** — see [Known limitations](#known-limitations).
+- HCP Works3 V1.4.0 with Scripting Addon 4.2.0.0 (primary supported target)
+- Other CODESYS V3.5 installations may work through upstream compatibility, but this fork does not guarantee them.
 
 ## Install
 
@@ -38,8 +39,6 @@ npm link
   }
 }
 ```
-
-For SP21+, set `--mode headless` (each tool call spawns a `--noUI` CODESYS process).
 
 ## CLI
 
@@ -162,7 +161,7 @@ codesys://project/C:/Users/me/Documents/MyPLC.project/pou/Application/MyFB/Metho
 
 ## Execution modes
 
-**Persistent (default).** On launch, the server scans `%TEMP%/codesys-mcp-persistent/` for a live session left by a previous MCP server (matching profile, PID alive, `ready.signal` present) and adopts it. Otherwise it spawns `CODESYS.exe --runscript=watcher.py` (no `--noUI`). The watcher writes `ready.signal`, then runs a background thread that polls a `commands/` directory and marshals each script onto the CODESYS UI thread via `system.execute_on_primary_thread()`. Results land in `results/`; Node polls with exponential backoff (100ms → 1s). The UI stays interactive between commands and pauses briefly during synchronous API calls (compile, open).
+**Persistent (default).** On launch, the server scans `%TEMP%/codesys-mcp-persistent/` for a live session left by a previous MCP server (matching profile, PID alive, `ready.signal` present) and adopts it. Otherwise it spawns `HCPWorks3.exe --runscript=watcher.py`. The startup script installs a WPF `DispatcherTimer` on the HCP UI thread, writes `ready.signal`, and returns immediately. Timer callbacks poll `commands/` every 50 ms and process one command at a time; results land in `results/`, where Node polls with exponential backoff (100ms to 1s). HCP remains available for normal user operations between synchronous tool callbacks.
 
 **Headless.** Each tool call spawns a new `--noUI` CODESYS process, runs the script, and exits. No UI. Used when `--mode headless` is set, when `--no-auto-launch` is used and `launch_codesys` hasn't been called, or when persistent launch fails and `--fallback-headless` is on.
 
@@ -176,7 +175,7 @@ Scans `Program Files` and `Program Files (x86)` for CODESYS installations.
 
 ## Known limitations
 
-- **Persistent mode is broken on CODESYS V3.5 SP21+.** CODESYS removed `se.system.execute_on_primary_thread()` from the scripting API somewhere in the SP21 line. Persistent launch completes (`ready.signal` fires) and then every tool call returns `Marshal error: The functionality 'system.execute_on_primary_thread(...)' is no longer supported`. `--fallback-headless` is launch-time only and does not catch this. Workarounds: (a) run with `--mode headless`; (b) use the forward-port at [phobicdotno/Codesys-MCP-SP21-plus](https://github.com/phobicdotno/Codesys-MCP-SP21-plus). SP19/SP20 are unaffected.
+- **Upstream CODESYS versions are not this fork's primary compatibility target.** Validate the complete smoke test before deploying against a different service pack or vendor derivative.
 - **`set_pou_code` auto-saves to disk** every successful call. UI Ctrl+Z does NOT recover prior content.
 - **`set_pou_code` empty string is a no-op.** Passing `declarationCode: ""` or `implementationCode: ""` leaves the section unchanged. To clear a section, pass a single-line placeholder (e.g. `// cleared`).
 - **`delete_object` refuses system nodes and any top-level object** (no `/`). System-reserved exact paths: `Application`, `Device`, `Project Settings`, `Device/Plc Logic`, `Application/Library Manager`, `Application/Task Configuration`, `Application/Task Configuration/MainTask`, `Device/Communication`, `Device/Communication/Ethernet`, `Device/SoftMotion General Axis Pool` (and the `Device/Plc Logic/...` variants).
@@ -191,7 +190,9 @@ Scans `Program Files` and `Program Files (x86)` for CODESYS installations.
 
 **CODESYS not found** — verify with `--detect`. Executable is typically at `C:\Program Files\CODESYS 3.5.XX.X\CODESYS\Common\CODESYS.exe`.
 
-**Every tool call returns `Marshal error: ... is no longer supported`** — you're on SP21+. Restart with `--mode headless`.
+**Every tool call returns `Marshal error: ... is no longer supported`** — the running HCP session still has watcher 0.3.x. Rebuild/reinstall this package, stop that persistent session, and launch a new one; `ready.signal` should report watcher 0.5.0 or newer.
+
+**HCP remains in "executing script" and normal editing is disabled** — the session is running the rejected watcher 0.4.2 primary-loop experiment. Stop that session and launch watcher 0.5.0 or newer; the DispatcherTimer startup script returns after initialization.
 
 **Watcher timeout** — default is 180s. Cold first launches of older SPs can exceed the older 60s budget. Bump further on slow hardware: `CODESYS_MCP_READY_TIMEOUT_MS=300000`. If CODESYS is still coming up, just call `launch_codesys` again — the launcher will re-attach to the live PID rather than spawning a second instance.
 

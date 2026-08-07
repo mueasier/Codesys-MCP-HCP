@@ -102,16 +102,28 @@ The watcher (`src/scripts/watcher.py`) runs inside CODESYS via `--runscript` and
 ### Polling Loop
 
 ```python
-while True:
+timer = DispatcherTimer()
+timer.Interval = TimeSpan.FromMilliseconds(50)
+
+def on_timer_tick(sender, event_args):
+    if processing:
+        return
     if check_terminate():
-        break
+        timer.Stop()
+        return
     command_files = scan_commands_dir()
     if command_files:
-        process_command(command_files[0])  # one per iteration
-    time.sleep(0.05)  # 50ms yield to UI thread
+        process_command(command_files[0])  # one per tick
+
+timer.Tick += on_timer_tick
+AppDomain.CurrentDomain.SetData(TIMER_KEY, timer)
+timer.Start()
+# The --runscript startup script returns here.
 ```
 
-The 50ms sleep interval balances responsiveness (commands processed within ~50ms) against UI thread availability (CODESYS UI stays responsive).
+The WPF `DispatcherTimer` is created by the HCP startup script on UI thread 1, so its callbacks execute CODESYS scripting calls on that thread without `system.execute_on_primary_thread()`. `AppDomain` keeps the timer alive after `--runscript` returns. Returning is essential: a permanent loop using `system.delay()` services the Windows message loop but leaves HCP in its blocking "executing script" state, which disables normal project and online editing.
+
+The callback has a processing flag because command scripts may pump the UI message loop and produce a nested Tick. `KeyboardInterrupt` is caught around command execution and the timer callback so an HCP Cancel action does not remove the persistent watcher.
 
 ### Script Execution via exec()
 
@@ -220,7 +232,7 @@ When multiple tool calls arrive concurrently, they queue and execute sequentiall
 
 ### Watcher Single-Threaded Processing
 
-The watcher processes one command per polling iteration. If multiple `.command.json` files exist, they're sorted alphabetically and processed in order.
+The watcher callback and all command scripts execute on the HCP UI thread. It processes one command per timer tick; if multiple `.command.json` files exist, they're sorted alphabetically and processed in order. Between callbacks HCP is not in a script-execution state. A long synchronous command can still pause the IDE until that callback completes.
 
 ## Headless Fallback
 

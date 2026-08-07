@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Replaced the persistent watcher's .NET background thread and removed `system.execute_on_primary_thread()` marshalling. Watcher 0.5.0 installs a WPF `DispatcherTimer` on the HCP UI thread, roots it in `AppDomain`, and returns from `--runscript`; timer callbacks execute one IPC command at a time with reentrancy and cancellation guards. This restores Addon 4.2 tool execution without leaving HCP in the blocking "executing script" state. The intermediate 0.4.2 primary-loop + `system.delay(50)` design was rejected because it prevented normal project editing and online interaction even though the message loop remained responsive.
 - Serialize persistent launches by CODESYS path and profile, validate ready signals, and adopt matching live sessions so concurrent Codex clients do not start duplicate IDE instances.
 - Fall back from a direct Node.js spawn to Node's platform shell when the vendor executable rejects `CreateProcess`, while retaining the real IDE PID from the watcher ready signal.
 - Detach on stdio EOF and preserve shared CODESYS sessions, preventing short-lived MCP clients from remaining alive after their caller exits.
