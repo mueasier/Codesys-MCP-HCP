@@ -26,6 +26,9 @@ const SHUTDOWN_WAIT_MS = 5_000;
 const HEALTH_CHECK_INTERVAL_MS = 5_000;
 const LOCK_POLL_MS = 250;
 const LOCK_INITIALIZATION_GRACE_MS = 5_000;
+const ADOPTION_PROBE_TIMEOUT_MS = Number(process.env.CODESYS_MCP_ADOPTION_PROBE_TIMEOUT_MS) > 0
+  ? Number(process.env.CODESYS_MCP_ADOPTION_PROBE_TIMEOUT_MS)
+  : 5_000;
 
 interface LaunchLockOwner {
   ownerPid: number;
@@ -85,6 +88,8 @@ export class CodesysLauncher implements ScriptExecutor {
    * Adoption rules:
    *   - The session's ready.signal must exist and parse as JSON.
    *   - The PID recorded in ready.signal must still be alive.
+   *   - The watcher must answer an IPC identity probe. PID liveness alone is
+   *     insufficient because Windows can reuse a dead CODESYS PID.
    *   - The recorded profile must match config.profileName (skip if mismatched).
    *   - When multiple candidates exist, prefer the most-recently-modified
    *     ready.signal (newest live session).
@@ -132,20 +137,25 @@ export class CodesysLauncher implements ScriptExecutor {
       }
       if (candidates.length === 0) return false;
       candidates.sort((a, b) => b.mtime - a.mtime);
-      const chosen = candidates[0];
-      launcherLog.info(`Adopting existing session: PID ${chosen.pid} dir ${chosen.dir}`);
-      this.sessionId = path.basename(chosen.dir);
-      this.ipcDir = chosen.dir;
-      this.ipcClient = new IpcClient({ baseDir: this.ipcDir, ...DEFAULT_IPC_CONFIG });
-      await this.ipcClient.ensureDirectories();
-      this.pid = chosen.pid;
-      this.process = null; // we didn't spawn it; no ChildProcess handle
-      this.startedAt = chosen.createdAt;
-      this.lastError = null;
-      this.ownsSession = false;
-      this.setState('ready');
-      this.startHealthMonitor();
-      return true;
+      for (const chosen of candidates) {
+        const ipcClient = new IpcClient({ baseDir: chosen.dir, ...DEFAULT_IPC_CONFIG });
+        await ipcClient.ensureDirectories();
+        if (!await this.probeSession(ipcClient, chosen.pid, chosen.dir)) continue;
+
+        launcherLog.info(`Adopting existing session: PID ${chosen.pid} dir ${chosen.dir}`);
+        this.sessionId = path.basename(chosen.dir);
+        this.ipcDir = chosen.dir;
+        this.ipcClient = ipcClient;
+        this.pid = chosen.pid;
+        this.process = null; // we didn't spawn it; no ChildProcess handle
+        this.startedAt = chosen.createdAt;
+        this.lastError = null;
+        this.ownsSession = false;
+        this.setState('ready');
+        this.startHealthMonitor();
+        return true;
+      }
+      return false;
     } catch (err) {
       launcherLog.warn(`Adoption scan failed: ${err}`);
       return false;
@@ -610,6 +620,23 @@ sys.exit(0)
   private normalizedCodesysPath(): string {
     const resolved = path.resolve(this.config.codesysPath);
     return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+  }
+
+  private async probeSession(ipcClient: IpcClient, pid: number, dir: string): Promise<boolean> {
+    try {
+      const result = await ipcClient.sendCommand('pass', ADOPTION_PROBE_TIMEOUT_MS);
+      if (!result.success) {
+        launcherLog.debug(
+          `Session PID ${pid} dir ${dir} answered probe with script error: ${result.error}`
+        );
+      }
+      return true;
+    } catch (error) {
+      launcherLog.warn(
+        `Rejected unresponsive session PID ${pid} dir ${dir}: ${this.errorMessage(error)}`
+      );
+    }
+    return false;
   }
 
   private launchLockPath(): string {

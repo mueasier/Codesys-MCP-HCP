@@ -60,6 +60,7 @@ For SP21+, set `--mode headless` (each tool call spawns a `--noUI` CODESYS proce
 Environment variables:
 - `CODESYS_PATH`, `CODESYS_PROFILE` — defaults for the corresponding flags
 - `CODESYS_MCP_READY_TIMEOUT_MS` — watcher-ready deadline (default `180000`)
+- `CODESYS_MCP_ADOPTION_PROBE_TIMEOUT_MS` — watcher identity-probe deadline when adopting an existing session (default `5000`)
 
 ## Tools
 

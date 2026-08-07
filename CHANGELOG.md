@@ -7,6 +7,7 @@
 - Serialize persistent launches by CODESYS path and profile, validate ready signals, and adopt matching live sessions so concurrent Codex clients do not start duplicate IDE instances.
 - Fall back from a direct Node.js spawn to Node's platform shell when the vendor executable rejects `CreateProcess`, while retaining the real IDE PID from the watcher ready signal.
 - Detach on stdio EOF and preserve shared CODESYS sessions, preventing short-lived MCP clients from remaining alive after their caller exits.
+- Require an existing watcher to answer an IPC identity probe before session adoption, preventing reused Windows PIDs from reviving stale sessions and suppressing a fresh HCPWorks3 launch.
 - Unified the Windows Chinese-encoding and HCP Works3 online-executor fixes. IronPython templates are now strictly ASCII-only without encoding headers, while `set_pou_code` Unicode bodies are emitted with ASCII `\u` / `\U` escapes.
 - Recognize both English `Stack empty` and HCP's Chinese-localized `堆栈为空` before entering the existing `ExecuteSource` fallback. This restores connect, state, download, start/stop, variable read/write, and monitoring on HCP Works3.
 - `disconnect_from_device` now uses the same executor fallback and verifies `is_logged_in` after logout instead of reporting success when the localized stack error prevented logout.

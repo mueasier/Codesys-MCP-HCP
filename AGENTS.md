@@ -1,10 +1,10 @@
-# CLAUDE.md - codesys-mcp-persistent
+# AGENTS.md - codesys-mcp-persistent
 
-Orientation for a future Claude / agent session working on this repo. Read first.
+Repository guidance for coding agents working on this project. Read this file first.
 
 ## What this is
 
-`codesys-mcp-persistent` is an MCP server that wraps the **CODESYS V3.5 IDE scripting API** (IronPython 2.7) as MCP tools. Owned/maintained by Luke Harriman (`luke-harriman` on GitHub). Drop-in superset of `@codesys/mcp-toolkit`.
+`codesys-mcp-persistent` is an MCP server that wraps the **CODESYS V3.5 IDE scripting API** (IronPython 2.7) as MCP tools. This fork is maintained at `mueasier/Codesys-MCP-HCP` and originates from Luke Harriman's `luke-harriman/Codesys-MCP`. It is a drop-in superset of `@codesys/mcp-toolkit`.
 
 - **Target runtime:** Windows + CODESYS V3.5 SP19 / SP20 + Node 18+. Not portable.
 - **SP21+ persistent mode is currently broken.** The watcher's `se.system.execute_on_primary_thread()` call no longer exists in SP21 P5 / SP22 P1 (and possibly earlier patches — SP21 P3 release note `CDS-94322 "Scripting: Context object for Python calls needed"` is the closest paper trail but unconfirmed). Symptom: every persistent-mode tool call returns `Marshal error: The functionality 'system.execute_on_primary_thread(...)' is no longer supported`. Headless mode (`--noUI` per command) is unaffected. The fix is well-understood (single-thread watcher + `se.system.delay()` between polls — see [phobicdotno/Codesys-MCP-SP21-plus](https://github.com/phobicdotno/Codesys-MCP-SP21-plus) v0.4.2 for the reference implementation) but not yet adopted here. See known pitfall #12 and the deferred-work entry.
@@ -121,6 +121,8 @@ The `add_device.py`, `set_device_parameter.py`, `list_device_repository.py`, `cr
 
 13. **`write_variable` force release is also two-step.** `set_unforce_value(name)` only stages the release; call `force_prepared_values()` afterwards to apply it. Calling only `set_unforce_value` leaves a pending `<Unf.>` entry in the IDE and the variable remains forced.
 
+14. **A live PID does not prove an old persistent session is live.** Windows can reuse a closed HCPWorks3 PID for an unrelated process. Session adoption must complete the IPC identity probe before accepting `ready.signal`; otherwise a stale session can report `ready` forever and suppress a fresh launch.
+
 ## Development workflow
 
 ```powershell
@@ -130,7 +132,7 @@ pwsh dev/check-scripts.ps1
 # Build (cleans dist/, runs tsc, copies scripts/)
 npm run build
 
-# All tests (47 currently)
+# All tests (48 currently)
 npm test
 
 # Type check only

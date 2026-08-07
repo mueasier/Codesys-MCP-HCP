@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { ChildProcess, SpawnOptions } from 'child_process';
 import { CodesysLauncher } from '../../src/launcher';
+import { IpcClient } from '../../src/ipc';
 import { LauncherConfig } from '../../src/types';
 
 type LauncherInternals = {
@@ -123,6 +124,13 @@ describe('CodesysLauncher', () => {
     internals(second).sessionsRoot = sessionsRoot;
 
     vi.spyOn(process, 'kill').mockImplementation(() => true);
+    vi.spyOn(IpcClient.prototype, 'sendCommand').mockImplementation(async (content) => ({
+      requestId: 'probe',
+      success: true,
+      output: content,
+      error: '',
+      timestamp: Date.now(),
+    }));
     let spawnCount = 0;
     const spawnProcess = (_command: string, args: readonly string[]): ChildProcess => {
       spawnCount++;
@@ -178,6 +186,56 @@ describe('CodesysLauncher', () => {
     expect(fs.existsSync(lockPath)).toBe(false);
   });
 
+  it('rejects a stale session when its reused PID has no responsive watcher', async () => {
+    const root = createTempRoot();
+    const sessionsRoot = path.join(root, 'sessions');
+    const config = createConfig(root);
+    const launcher = new CodesysLauncher(config);
+    const privateLauncher = internals(launcher);
+    privateLauncher.sessionsRoot = sessionsRoot;
+
+    const staleDir = path.join(sessionsRoot, 'stale-session');
+    fs.mkdirSync(staleDir, { recursive: true });
+    fs.writeFileSync(path.join(staleDir, 'ready.signal'), JSON.stringify({
+      pid: 4242,
+      ipc_dir: staleDir,
+      timestamp: Date.now() / 1000,
+      python_version: config.profileName,
+    }));
+
+    vi.spyOn(process, 'kill').mockImplementation(() => true);
+    vi.spyOn(IpcClient.prototype, 'sendCommand').mockRejectedValue(
+      new Error('probe timed out')
+    );
+
+    let spawnCount = 0;
+    privateLauncher.spawnProcess = (_command, args) => {
+      spawnCount++;
+      const scriptArg = args.find((arg) => arg.startsWith('--runscript='));
+      if (!scriptArg) throw new Error('Missing --runscript argument');
+      const ipcDir = path.dirname(scriptArg.slice('--runscript='.length));
+      const child = createMockChild(5252);
+      setTimeout(() => {
+        fs.writeFileSync(path.join(ipcDir, 'ready.signal'), JSON.stringify({
+          pid: 5252,
+          ipc_dir: ipcDir,
+          timestamp: Date.now() / 1000,
+          python_version: config.profileName,
+        }));
+      }, 10);
+      return child;
+    };
+
+    await launcher.launch();
+
+    expect(spawnCount).toBe(1);
+    expect(launcher.getStatus().state).toBe('ready');
+    expect(launcher.getStatus().pid).toBe(5252);
+    expect(launcher.getStatus().sessionId).not.toBe('stale-session');
+    expect(launcher.ownsCurrentSession()).toBe(true);
+    launcher.detach();
+  });
+
   it('adopts a pending session after its launcher exits before ready', async () => {
     const root = createTempRoot();
     const config = createConfig(root);
@@ -215,6 +273,13 @@ describe('CodesysLauncher', () => {
         throw deadOwnerError;
       }
       return true;
+    });
+    vi.spyOn(IpcClient.prototype, 'sendCommand').mockResolvedValue({
+      requestId: 'probe',
+      success: false,
+      output: '',
+      error: 'Marshal error: primary-thread API unavailable',
+      timestamp: Date.now(),
     });
     setTimeout(() => {
       fs.writeFileSync(path.join(sessionDir, 'ready.signal'), JSON.stringify({
