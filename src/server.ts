@@ -14,6 +14,10 @@ import { HeadlessExecutor } from './headless';
 import { ScriptManager } from './script-manager';
 import { ExecutorProxy } from './executor-proxy';
 import { parseResultJson } from './result-parser';
+import {
+  CompileMessagePayload,
+  parseCompileMessagePayload,
+} from './compile-messages';
 import { serverLog, setLogLevel } from './logger';
 
 let SERVER_VERSION = '0.0.0';
@@ -52,6 +56,48 @@ function formatToolResponse(
       },
     ],
     isError: !success,
+  };
+}
+
+function formatCompileMessageResponse(
+  payload: CompileMessagePayload,
+  heading: string,
+  emptyMessage?: string
+): { content: Array<{ type: 'text'; text: string }>; isError: boolean } {
+  const errors = payload.messages.filter(
+    (message) => message.severity === 'error' || message.severity === 'fatal'
+  );
+  const warnings = payload.messages.filter((message) => message.severity === 'warning');
+  const others = payload.messages.filter(
+    (message) => !['fatal', 'error', 'warning'].includes(message.severity)
+  );
+
+  if (payload.raw_message_count === 0 && payload.messages.length === 0 && emptyMessage) {
+    return {
+      content: [{ type: 'text' as const, text: emptyMessage }],
+      isError: false,
+    };
+  }
+
+  const formatMessage = (message: CompileMessagePayload['messages'][number]): string => {
+    const code = message.code ? ` ${message.code}` : '';
+    const location = message.object
+      ? (message.line != null ? ` [${message.object}:${message.line}]` : ` [${message.object}]`)
+      : '';
+    const category = message.category ? ` (${message.category})` : '';
+    return `${message.severity.toUpperCase()}${code}: ${message.text}${location}${category}`;
+  };
+
+  let text = `${heading}\n`;
+  text += `${errors.length} error(s), ${warnings.length} warning(s), `;
+  text += `${payload.messages.length} diagnostic(s), ${payload.raw_message_count} raw message(s).`;
+  if (errors.length > 0) text += '\n\nErrors:\n' + errors.map(formatMessage).join('\n');
+  if (warnings.length > 0) text += '\n\nWarnings:\n' + warnings.map(formatMessage).join('\n');
+  if (others.length > 0) text += '\n\nOther:\n' + others.map(formatMessage).join('\n');
+
+  return {
+    content: [{ type: 'text' as const, text }],
+    isError: errors.length > 0,
   };
 }
 
@@ -109,6 +155,66 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
 
   const scriptManager = new ScriptManager();
   const workspaceDir = config.workspaceDir;
+
+  const collectCompileMessages = async (
+    projectPath: string,
+    attempts: number
+  ): Promise<
+    | { ok: true; data: CompileMessagePayload }
+    | { ok: false; error: string }
+  > => {
+    const script = scriptManager.prepareScriptWithHelpers(
+      'get_compile_messages',
+      { PROJECT_FILE_PATH: projectPath },
+      ['_text_utils', 'require_project_open', '_compile_messages']
+    );
+    let latest: CompileMessagePayload | null = null;
+    let previousSignature: string | null = null;
+
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const result = await executor.executeScript(script, 30_000);
+      const success = result.success && result.output.includes('SCRIPT_SUCCESS');
+      if (!success) {
+        return {
+          ok: false,
+          error: `Compile message collection failed. Output:\n${result.output}`
+            + (result.error ? `\nError: ${result.error}` : ''),
+        };
+      }
+
+      const parsed = parseCompileMessagePayload(result.output);
+      if (!parsed.ok) {
+        return {
+          ok: false,
+          error: `${parsed.error}\nScript output:\n${result.output}`,
+        };
+      }
+      latest = parsed.data;
+
+      const signature = JSON.stringify({
+        raw: latest.raw_message_count,
+        diagnostics: latest.messages.length,
+        categories: latest.categories.map((category) => [
+          category.guid,
+          category.raw_count,
+          category.severity_counts,
+        ]),
+      });
+      if (previousSignature === signature) break;
+      previousSignature = signature;
+
+      if (attempt < attempts - 1) {
+        // Return control to the HCP dispatcher before taking another snapshot.
+        // Addon 4.2 publishes some Precompile diagnostics only after the build
+        // callback has completed.
+        await new Promise<void>((resolve) => setTimeout(resolve, 150));
+      }
+    }
+
+    return latest
+      ? { ok: true, data: latest }
+      : { ok: false, error: 'Compile message collection produced no snapshot.' };
+  };
 
   // Create MCP server
   const server = new McpServer(
@@ -238,6 +344,59 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
   );
 
   // ─── Project Tools ───────────────────────────────────────────────────
+
+  s.tool(
+    'get_current_project',
+    "Return the currently open primary project's name, path, and dirty state without opening or switching projects.",
+    async () => {
+      const script = scriptManager.prepareScriptWithHelpers(
+        'get_current_project',
+        {},
+        ['_text_utils']
+      );
+      const result = await executor.executeScript(script);
+      const success = result.success && result.output.includes('SCRIPT_SUCCESS');
+      if (!success) return formatToolResponse(result, '');
+
+      const parsed = parseResultJson<{
+        is_open: boolean;
+        name: string | null;
+        path: string | null;
+        dirty: boolean | null;
+      }>(result.output);
+      if (!parsed.ok) {
+        return {
+          content: [{
+            type: 'text' as const,
+            text: `${parsed.error}\nScript output:\n${result.output}`,
+          }],
+          isError: true,
+        };
+      }
+
+      const project = parsed.data;
+      if (!project.is_open) {
+        return {
+          content: [{
+            type: 'text' as const,
+            text: 'No project is currently open.',
+          }],
+          isError: false,
+        };
+      }
+
+      const text = [
+        'Current Project:',
+        `Name: ${project.name ?? 'Unknown'}`,
+        `Path: ${project.path ?? 'Unknown'}`,
+        `Dirty: ${project.dirty == null ? 'Unknown' : project.dirty}`,
+      ].join('\n');
+      return {
+        content: [{ type: 'text' as const, text }],
+        isError: false,
+      };
+    }
+  );
 
   s.tool(
     'open_project',
@@ -514,70 +673,46 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
 
   s.tool(
     'compile_project',
-    'Compiles (Builds) the primary application within a CODESYS project. Returns structured compiler messages (errors, warnings) when available.',
+    'Build the primary application, then return cached compiler errors and warnings after HCP publishes them.',
     {
       projectFilePath: z.string().describe("Path to the project file containing the application to compile."),
     },
     async (args: { projectFilePath: string }) => {
       const escaped = resolvePath(args.projectFilePath, workspaceDir);
       const script = scriptManager.prepareScriptWithHelpers(
-        'compile_project', { PROJECT_FILE_PATH: escaped }, ['_text_utils', 'ensure_project_open']
+        'compile_project',
+        { PROJECT_FILE_PATH: escaped },
+        ['_text_utils', 'ensure_project_open', '_compile_messages']
       );
-      const result = await executor.executeScript(script, 120_000); // 120s timeout for compile
-
-      const success = result.success && result.output.includes('SCRIPT_SUCCESS');
-
-      // Parse structured compile messages if present
-      let compileMessages: Array<{ severity: string; text: string; object?: string; line?: number }> = [];
-      const msgStartMarker = '### COMPILE_MESSAGES_START ###';
-      const msgEndMarker = '### COMPILE_MESSAGES_END ###';
-      const msgStartIdx = result.output.indexOf(msgStartMarker);
-      const msgEndIdx = result.output.indexOf(msgEndMarker);
-      if (msgStartIdx !== -1 && msgEndIdx !== -1 && msgStartIdx < msgEndIdx) {
-        try {
-          const jsonStr = result.output.substring(msgStartIdx + msgStartMarker.length, msgEndIdx).trim();
-          compileMessages = JSON.parse(jsonStr);
-        } catch {
-          // JSON parse failed, ignore
-        }
-      }
-
-      // Build response message
-      let message: string;
-      let isError = !success;
-
-      if (!success) {
-        message = `Failed initiating compilation for ${args.projectFilePath}. Output:\n${result.output}`;
-      } else if (compileMessages.length > 0) {
-        const errors = compileMessages.filter((m) => m.severity === 'error');
-        const warnings = compileMessages.filter((m) => m.severity === 'warning');
-        const formatMsg = (m: { severity: string; text: string; object?: string; line?: number }) => {
-          const loc = m.object ? (m.line != null ? ` [${m.object}:${m.line}]` : ` [${m.object}]`) : '';
-          return `${m.severity.toUpperCase()}: ${m.text}${loc}`;
+      const triggerResult = await executor.executeScript(script, 120_000);
+      const triggerSucceeded =
+        triggerResult.success && triggerResult.output.includes('SCRIPT_SUCCESS');
+      if (!triggerSucceeded) {
+        return {
+          content: [{
+            type: 'text' as const,
+            text: `Compilation failed for ${args.projectFilePath}. Output:\n`
+              + triggerResult.output
+              + (triggerResult.error ? `\nError: ${triggerResult.error}` : ''),
+          }],
+          isError: true,
         };
-
-        message = `Compilation complete for ${args.projectFilePath}.\n`;
-        message += `${errors.length} error(s), ${warnings.length} warning(s).\n`;
-        if (errors.length > 0) {
-          message += '\nErrors:\n' + errors.map(formatMsg).join('\n');
-          isError = true;
-        }
-        if (warnings.length > 0) {
-          message += '\nWarnings:\n' + warnings.map(formatMsg).join('\n');
-        }
-      } else {
-        // No structured messages available — fall back to old behavior
-        message = `Compilation initiated for ${args.projectFilePath}.`;
-        const hasCompileErrors =
-          result.output.includes('Compile complete --') &&
-          !/ 0 error\(s\),/.test(result.output);
-        if (hasCompileErrors) {
-          message += ' WARNING: Build command reported errors. Use get_compile_messages for details.';
-          isError = true;
-        }
       }
 
-      return { content: [{ type: 'text' as const, text: message }], isError };
+      // The compiler publishes some Precompile messages only after the
+      // DispatcherTimer callback that triggered the build has returned.
+      await new Promise<void>((resolve) => setTimeout(resolve, 150));
+      const collected = await collectCompileMessages(escaped, 2);
+      if (!collected.ok) {
+        return {
+          content: [{ type: 'text' as const, text: collected.error }],
+          isError: true,
+        };
+      }
+      return formatCompileMessageResponse(
+        collected.data,
+        `Compilation complete for ${args.projectFilePath}.`
+      );
     }
   );
 
@@ -589,61 +724,18 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
     },
     async (args: { projectFilePath: string }) => {
       const escaped = resolvePath(args.projectFilePath, workspaceDir);
-      const script = scriptManager.prepareScriptWithHelpers(
-        'get_compile_messages', { PROJECT_FILE_PATH: escaped }, ['_text_utils', 'ensure_project_open']
-      );
-      const result = await executor.executeScript(script);
-
-      const success = result.success && result.output.includes('SCRIPT_SUCCESS');
-      if (!success) {
-        return formatToolResponse(result, '');
-      }
-
-      // Parse structured messages
-      let compileMessages: Array<{ severity: string; text: string; object?: string; line?: number }> = [];
-      const msgStartMarker = '### COMPILE_MESSAGES_START ###';
-      const msgEndMarker = '### COMPILE_MESSAGES_END ###';
-      const msgStartIdx = result.output.indexOf(msgStartMarker);
-      const msgEndIdx = result.output.indexOf(msgEndMarker);
-      if (msgStartIdx !== -1 && msgEndIdx !== -1 && msgStartIdx < msgEndIdx) {
-        try {
-          const jsonStr = result.output.substring(msgStartIdx + msgStartMarker.length, msgEndIdx).trim();
-          compileMessages = JSON.parse(jsonStr);
-        } catch {
-          // JSON parse failed
-        }
-      }
-
-      if (compileMessages.length === 0) {
+      const collected = await collectCompileMessages(escaped, 1);
+      if (!collected.ok) {
         return {
-          content: [{ type: 'text' as const, text: `No compile messages found. The message API may not be available in this CODESYS version.` }],
-          isError: false,
+          content: [{ type: 'text' as const, text: collected.error }],
+          isError: true,
         };
       }
-
-      const errors = compileMessages.filter((m) => m.severity === 'error');
-      const warnings = compileMessages.filter((m) => m.severity === 'warning');
-      const formatMsg = (m: { severity: string; text: string; object?: string; line?: number }) => {
-        const loc = m.object ? (m.line != null ? ` [${m.object}:${m.line}]` : ` [${m.object}]`) : '';
-        return `${m.severity.toUpperCase()}: ${m.text}${loc}`;
-      };
-
-      let message = `${errors.length} error(s), ${warnings.length} warning(s), ${compileMessages.length} total message(s).\n`;
-      if (errors.length > 0) {
-        message += '\nErrors:\n' + errors.map(formatMsg).join('\n');
-      }
-      if (warnings.length > 0) {
-        message += '\nWarnings:\n' + warnings.map(formatMsg).join('\n');
-      }
-      const others = compileMessages.filter((m) => m.severity !== 'error' && m.severity !== 'warning');
-      if (others.length > 0) {
-        message += '\nOther:\n' + others.map(formatMsg).join('\n');
-      }
-
-      return {
-        content: [{ type: 'text' as const, text: message }],
-        isError: errors.length > 0,
-      };
+      return formatCompileMessageResponse(
+        collected.data,
+        `Cached compile messages for ${args.projectFilePath}.`,
+        'No compile messages are currently cached. Run compile_project to refresh them.'
+      );
     }
   );
 

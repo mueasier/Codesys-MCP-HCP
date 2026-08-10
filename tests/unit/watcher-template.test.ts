@@ -43,4 +43,14 @@ describe('persistent watcher template', () => {
     expect(guards.length).toBeGreaterThanOrEqual(3);
     expect(source).toContain('Aborted by user (Cancel pressed in HCP)');
   });
+
+  it('serializes unicode command output without the IronPython ASCII path', () => {
+    expect(source).toContain('def _capture_text(value):');
+    expect(source).toContain("text.encode('latin-1').decode('utf-8')");
+    expect(source).toContain('self._buffer.append(_capture_text(s))');
+    expect(source).toContain('def _result_json(result):');
+    expect(source).toContain('json.dumps(result, ensure_ascii=False)');
+    expect(source).toContain('atomic_write(result_path, _result_json(result))');
+    expect(source).not.toContain('atomic_write(result_path, json.dumps(result))');
+  });
 });

@@ -2,6 +2,10 @@
 
 ## 0.7.0.hcp
 
+### Added
+
+- Added `get_current_project`, a parameter-free read-only tool that returns the current primary project's name, path, and dirty state without opening or switching projects. A no-project state is a successful result rather than an error.
+
 ### Fixed
 
 - Replaced the persistent watcher's .NET background thread and removed `system.execute_on_primary_thread()` marshalling. Watcher 0.5.0 installs a WPF `DispatcherTimer` on the HCP UI thread, roots it in `AppDomain`, and returns from `--runscript`; timer callbacks execute one IPC command at a time with reentrancy and cancellation guards. This restores Addon 4.2 tool execution without leaving HCP in the blocking "executing script" state. The intermediate 0.4.2 primary-loop + `system.delay(50)` design was rejected because it prevented normal project editing and online interaction even though the message loop remained responsive.
@@ -9,6 +13,8 @@
 - Fall back from a direct Node.js spawn to Node's platform shell when the vendor executable rejects `CreateProcess`, while retaining the real IDE PID from the watcher ready signal.
 - Detach on stdio EOF and preserve shared CODESYS sessions, preventing short-lived MCP clients from remaining alive after their caller exits.
 - Require an existing watcher to answer an IPC identity probe before session adoption, preventing reused Windows PIDs from reviving stale sessions and suppressing a fresh HCPWorks3 launch.
+- Restore complete HCP compile feedback. The compiler tools now merge HCP's incomplete dynamic category list with the known Build, Additional checks, and Precompile GUIDs, trigger compilation in one dispatcher callback, and collect category-specific messages in a later callback after HCP publishes them. Valid empty results remain distinguishable from parser failures.
+- Preserve non-ASCII structured output in persistent mode. Watcher 0.5.2 serializes IPC results with `ensure_ascii=False` and restores UTF-8 byte writes at each `OutputCapture.write()` boundary, preventing Chinese compiler messages from either crashing result serialization or returning as mojibake.
 - Unified the Windows Chinese-encoding and HCP Works3 online-executor fixes. IronPython templates are now strictly ASCII-only without encoding headers, while `set_pou_code` Unicode bodies are emitted with ASCII `\u` / `\U` escapes.
 - Recognize both English `Stack empty` and HCP's Chinese-localized `堆栈为空` before entering the existing `ExecuteSource` fallback. This restores connect, state, download, start/stop, variable read/write, and monitoring on HCP Works3.
 - `disconnect_from_device` now uses the same executor fallback and verifies `is_logged_in` after logout instead of reporting success when the localized stack error prevented logout.
@@ -16,7 +22,7 @@
 
 ### Verified
 
-- Live-tested on `HCP Works3 V1.4.0` with local `CODESYS Control Win V3 x64`: connect, state, auto-download, stop/start, `test.b` read/write/monitor, force cleanup, and Chinese POU write/readback all passed.
+- Live-tested on `HCP Works3 V1.4.0` with local `CODESYS Control Win V3 x64`: connect, state, auto-download, stop/start, `test.b` read/write/monitor, force cleanup, Chinese POU write/readback, and compiler feedback all passed. The compile regression project returned 95 raw messages and 63 diagnostics (26 Precompile errors, 37 warnings) with correct Chinese text and no blocking Compile/Build errors.
 
 ## 0.6.3 — 2026-05-20
 

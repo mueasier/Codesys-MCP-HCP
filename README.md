@@ -1,6 +1,6 @@
 # codesys-mcp-persistent
 
-MCP server that exposes the CODESYS V3.5 IDE scripting API as 41 tools and 3 resources, with the CODESYS UI kept open across calls via a file-based IPC watcher.
+MCP server that exposes the CODESYS V3.5 IDE scripting API as 42 tools and 3 resources, with the CODESYS UI kept open across calls via a file-based IPC watcher.
 
 Unlike headless-only wrappers that spawn a new `--noUI` CODESYS process per command, this server launches CODESYS with its UI visible and routes every tool call through a watcher script running inside that same instance. Changes appear in the IDE in real time and the user can interact with CODESYS alongside AI-driven automation.
 
@@ -76,12 +76,13 @@ Environment variables:
 
 | Tool | Description |
 |---|---|
+| `get_current_project` | Return the current primary project's name, path, and dirty state without opening or switching projects |
 | `open_project` | Open an existing `.project` file |
 | `create_project` | Create a new project. Defaults to copying CODESYS's installed `Standard.project`; pass `templatePath` to copy a specific `.project`, or `templateName` to instantiate a template registered with CODESYS's Template Manager |
 | `list_project_templates` | Enumerate templates from CODESYS's Template Manager and `%ProgramData%/CODESYS` |
 | `save_project` | Save the currently open project |
-| `compile_project` | Build with structured error output (120s timeout) |
-| `get_compile_messages` | Retrieve last compiler messages without rebuilding |
+| `compile_project` | Build, then collect category-specific errors and warnings after HCP publishes them (120s timeout) |
+| `get_compile_messages` | Retrieve cached category-specific compiler messages from the currently open project without rebuilding |
 
 ### POU / code authoring
 

@@ -114,21 +114,49 @@ describe('E2E Script Preparation', () => {
     expect(script).toContain('SCRIPT_SUCCESS');
   });
 
+  it('get_current_project emits structured primary-project identity', () => {
+    const script = mgr.prepareScriptWithHelpers(
+      'get_current_project',
+      {},
+      ['_text_utils']
+    );
+    expect(script).toContain('primary_project = script_engine.projects.primary');
+    expect(script).toContain("'is_open': primary_project is not None");
+    expect(script).toContain('emit_result(payload)');
+    expect(script).not.toMatch(/\{[A-Z_]+\}/);
+  });
+
   it('compile_project script prepares with ensure_project_open', () => {
     const script = mgr.prepareScriptWithHelpers(
       'compile_project',
       { PROJECT_FILE_PATH: 'C:\\test.project' },
-      ['ensure_project_open']
+      ['_text_utils', 'ensure_project_open', '_compile_messages']
     );
     expect(script).toContain('def ensure_project_open');
+    expect(script).toContain('def discover_compile_message_categories');
+    expect(script).toContain('97F48D64-A2A3-4856-B640-75C046E37EA9');
+    expect(script).toContain('clear_compile_message_categories(categories)');
     expect(script).toContain('build()');
+  });
+
+  it('get_compile_messages queries merged categories individually', () => {
+    const script = mgr.prepareScriptWithHelpers(
+      'get_compile_messages',
+      { PROJECT_FILE_PATH: 'C:\\test.project' },
+      ['_text_utils', 'require_project_open', '_compile_messages']
+    );
+    expect(script).toContain('def require_project_open');
+    expect(script).toContain('collect_compile_message_payload(categories)');
+    expect(script).toContain('get_message_objects(guid)');
+    expect(script).toContain('emit_compile_message_payload(payload)');
   });
 
   it('all scripts are loadable', () => {
     const scriptNames = [
       'check_status', 'compile_project', 'create_method', 'create_pou',
       'create_project', 'create_property', 'ensure_project_open',
-      'find_object_by_path', 'get_pou_code', 'get_project_structure',
+      'find_object_by_path', 'get_current_project', 'get_pou_code',
+      'get_project_structure',
       'open_project', 'save_project', 'set_pou_code', 'watcher',
     ];
     for (const name of scriptNames) {

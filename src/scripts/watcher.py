@@ -19,7 +19,7 @@ IPC_BASE_DIR = "{IPC_BASE_DIR}"
 COMMANDS_DIR = os.path.join(IPC_BASE_DIR, "commands")
 RESULTS_DIR = os.path.join(IPC_BASE_DIR, "results")
 POLL_INTERVAL = 50  # milliseconds
-WATCHER_VERSION = "0.5.0"
+WATCHER_VERSION = "0.5.2"
 TIMER_KEY = "CodesysMcpPersistentWatcherTimer"
 
 # --- Error capture file (written before anything else can fail) ---
@@ -96,15 +96,27 @@ try:
             pass
 
     # --- Output Capture ---
+    def _capture_text(value):
+        text = str(value)
+        try:
+            # emit_result writes utf-8 bytes for headless compatibility. In
+            # persistent mode OutputCapture receives those bytes as one-byte
+            # unicode code points, so restore them at the write boundary.
+            if any(ord(char) > 0x7f for char in text):
+                return text.encode('latin-1').decode('utf-8')
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            pass
+        return text
+
     class OutputCapture:
         def __init__(self):
             self._buffer = []
 
         def write(self, s):
-            self._buffer.append(str(s))
+            self._buffer.append(_capture_text(s))
 
         def writelines(self, lines):
-            self._buffer.extend([str(line) for line in lines])
+            self._buffer.extend([_capture_text(line) for line in lines])
 
         def flush(self):
             pass
@@ -186,6 +198,13 @@ try:
         except:
             pass
 
+    def _result_json(result):
+        # The command output can contain unicode category names and compiler
+        # messages. IronPython's default ensure_ascii=True encoder takes a
+        # broken byte decode path in HCP, so keep the payload unicode and let
+        # atomic_write encode it as utf-8.
+        return json.dumps(result, ensure_ascii=False)
+
     def process_command(command_file):
         """Process one command end-to-end in the dispatcher callback."""
         command_path = os.path.join(COMMANDS_DIR, command_file)
@@ -205,7 +224,7 @@ try:
             script_code = script_code.replace('\r\n', '\n').replace('\r', '\n')
         except Exception as read_err:
             _log("Error reading command: %s" % read_err)
-            atomic_write(result_path, json.dumps({
+            atomic_write(result_path, _result_json({
                 "requestId": request_id,
                 "success": False,
                 "output": "",
@@ -216,7 +235,7 @@ try:
             return
 
         result = execute_script(script_code, request_id)
-        atomic_write(result_path, json.dumps(result))
+        atomic_write(result_path, _result_json(result))
         _log("Result written: success=%s" % result.get("success"))
         _cleanup_command_files(command_path, request_id)
 
