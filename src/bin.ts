@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 /**
- * CLI entry point for codesys-mcp-persistent.
+ * CLI entry point for hcp-mcp-persistent.
  */
 
 import { program } from 'commander';
+import {
+  CLI_NAME,
+  resolveHcpWorks3Path,
+  resolveHcpWorks3Profile,
+} from './cli-config';
 import { startMcpServer } from './server';
 import { ServerConfig, ExecutionMode } from './types';
 
@@ -17,18 +22,18 @@ try {
 }
 
 program
-  .name('codesys-mcp-persistent')
-  .description('MCP server for CODESYS with persistent UI instance')
+  .name(CLI_NAME)
+  .description('MCP server for HCP Works3 with persistent UI instance')
   .version(version)
   .option(
     '-p, --codesys-path <path>',
-    'Path to CODESYS executable',
-    process.env.CODESYS_PATH || 'C:\\Program Files\\CODESYS 3.5.21.0\\CODESYS\\Common\\CODESYS.exe'
+    'Path to HCP Works3 executable',
+    resolveHcpWorks3Path()
   )
   .option(
     '-f, --codesys-profile <profile>',
-    'CODESYS profile name',
-    process.env.CODESYS_PROFILE || 'CODESYS V3.5 SP21'
+    'HCP Works3 profile name',
+    resolveHcpWorks3Profile()
   )
   .option(
     '-w, --workspace <dir>',
@@ -43,11 +48,11 @@ program
   .option('--no-auto-launch', 'Do not auto-launch CODESYS on startup')
   .option('--fallback-headless', 'Fall back to headless if persistent fails', true)
   .option('--keep-alive', 'Keep CODESYS running after server stops', false)
-  .option('--kill-existing-codesys', 'Kill any running CODESYS.exe before launching (dev convenience; off by default)', false)
+  .option('--kill-existing-codesys', 'Kill any running configured IDE executable before launching (dev convenience; off by default)', false)
   .option('--timeout <ms>', 'Default command timeout in ms', '60000')
   .option('--verbose', 'Enable verbose logging')
   .option('--debug', 'Enable debug logging (more verbose)')
-  .option('--detect', 'Detect installed CODESYS versions and exit')
+  .option('--detect', 'Detect installed HCP Works3 or CODESYS versions and exit')
   .parse(process.argv);
 
 const opts = program.opts();
@@ -60,19 +65,26 @@ if (opts.detect) {
         'C:\\Program Files',
         'C:\\Program Files (x86)',
       ];
-      process.stderr.write('Scanning for CODESYS installations...\n\n');
+      process.stderr.write('Scanning for HCP Works3 and CODESYS installations...\n\n');
       let found = 0;
       for (const base of dirs) {
         try {
           const entries = fs.readdirSync(base);
           for (const entry of entries) {
-            if (entry.toLowerCase().includes('codesys')) {
-              const commonExe = pathMod.join(base, entry, 'CODESYS', 'Common', 'CODESYS.exe');
-              const exists = fs.existsSync(commonExe);
-              process.stderr.write(`  ${exists ? '[OK]' : '[--]'} ${pathMod.join(base, entry)}\n`);
-              if (exists) {
-                process.stderr.write(`        Exe: ${commonExe}\n`);
-                found++;
+            const normalized = entry.toLowerCase();
+            if (normalized.includes('hcpworks') || normalized.includes('codesys')) {
+              const installDir = pathMod.join(base, entry);
+              const candidates = [
+                pathMod.join(installDir, 'CODESYS', 'Common', 'HCPWorks3.exe'),
+                pathMod.join(installDir, 'CODESYS', 'Common', 'CODESYS.exe'),
+              ];
+              for (const executable of candidates) {
+                if (fs.existsSync(executable)) {
+                  process.stderr.write(`  [OK] ${installDir}\n`);
+                  process.stderr.write(`        Exe: ${executable}\n`);
+                  found++;
+                  break;
+                }
               }
             }
           }
@@ -80,7 +92,7 @@ if (opts.detect) {
           // dir doesn't exist
         }
       }
-      process.stderr.write(`\nFound ${found} CODESYS installation(s).\n`);
+      process.stderr.write(`\nFound ${found} compatible installation(s).\n`);
       process.exit(0);
     });
   });
@@ -100,8 +112,8 @@ if (opts.detect) {
     mode: (opts.mode === 'headless' ? 'headless' : 'persistent') as ExecutionMode,
   };
 
-  process.stderr.write(`Starting CODESYS MCP Server v${version}\n`);
-  process.stderr.write(`  CODESYS Path: ${config.codesysPath}\n`);
+  process.stderr.write(`Starting HCP Works3 MCP Server v${version}\n`);
+  process.stderr.write(`  IDE Path: ${config.codesysPath}\n`);
   process.stderr.write(`  Profile: ${config.profileName}\n`);
   process.stderr.write(`  Mode: ${config.mode}\n`);
   process.stderr.write(`  Auto-launch: ${config.autoLaunch}\n`);

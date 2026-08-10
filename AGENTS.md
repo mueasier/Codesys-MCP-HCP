@@ -1,10 +1,10 @@
-# AGENTS.md - codesys-mcp-persistent
+# AGENTS.md - hcp-mcp-persistent
 
 Repository guidance for coding agents working on this project. Read this file first.
 
 ## What this is
 
-`codesys-mcp-persistent` is an MCP server that wraps the **CODESYS V3.5 IDE scripting API** (IronPython 2.7) as MCP tools. This fork is maintained at `mueasier/Codesys-MCP-HCP` and originates from Luke Harriman's `luke-harriman/Codesys-MCP`. It is a drop-in superset of `@codesys/mcp-toolkit`.
+`hcp-mcp-persistent` is an MCP server that wraps the **CODESYS V3.5 IDE scripting API** (IronPython 2.7) as MCP tools. This fork is maintained at `mueasier/HCPWORKS3-MCP` and originates from Luke Harriman's `luke-harriman/Codesys-MCP`. It is a drop-in superset of `@codesys/mcp-toolkit`.
 
 - **Target runtime:** Windows + HCP Works3 V1.4.0 + Scripting Addon 4.2.0.0 + Node 18+. Not portable.
 - **Compatibility scope:** This fork is optimized and verified for HCP Works3 V1.4.0. Compatibility with upstream CODESYS service packs or other vendor derivatives is best-effort and is not a release target unless the user explicitly requests it.

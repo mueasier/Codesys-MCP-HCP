@@ -20,6 +20,8 @@ import {
 } from './compile-messages';
 import { serverLog, setLogLevel } from './logger';
 
+const SERVER_NAME = 'HCP Works3 Persistent MCP Server';
+
 let SERVER_VERSION = '0.0.0';
 try {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -116,7 +118,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
   if (config.debug) setLogLevel('debug');
   else if (config.verbose) setLogLevel('info');
 
-  serverLog.info(`Starting CODESYS Persistent MCP Server v${SERVER_VERSION}`);
+  serverLog.info(`Starting ${SERVER_NAME} v${SERVER_VERSION}`);
   serverLog.info(`Mode: ${config.mode}`);
   serverLog.info(`CODESYS Path: ${config.codesysPath}`);
   serverLog.info(`Profile: ${config.profileName}`);
@@ -219,7 +221,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
   // Create MCP server
   const server = new McpServer(
     {
-      name: 'CODESYS Persistent MCP Server',
+      name: SERVER_NAME,
       version: SERVER_VERSION,
     },
     {

@@ -1,5 +1,5 @@
 /**
- * Shared TypeScript types for codesys-mcp-persistent
+ * Shared TypeScript types for hcp-mcp-persistent
  */
 
 export type RequestId = string;

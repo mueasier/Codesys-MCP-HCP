@@ -1,10 +1,10 @@
-# Manual CODESYS Integration Tests
+# Manual HCP Works3 Integration Tests
 
-These tests require a real CODESYS installation and cannot run in CI.
+These tests require a real HCP Works3 installation and cannot run in CI.
 
 ## Prerequisites
-- CODESYS 3.5 SP19 or SP21 installed
-- No other CODESYS instances running
+- HCP Works3 V1.4.0 with Scripting Addon 4.2.0.0 installed
+- No other HCP Works3 instances running
 - Node.js 18+
 
 ## Steps
@@ -16,33 +16,26 @@ npm run build
 
 ### 2. Test persistent mode
 ```bash
-node dist/bin.js \
-  --codesys-path "C:\path\to\CODESYS.exe" \
-  --codesys-profile "CODESYS V3.5 SP21 Patch 3" \
-  --mode persistent \
-  --verbose
+hcp-mcp-persistent --mode persistent --verbose
 ```
 
 **Verify:**
-- CODESYS UI opens
+- HCP Works3 UI opens
 - Console shows "CODESYS watcher is ready"
 - The MCP server accepts connections
 
 ### 3. Test headless fallback
 ```bash
-node dist/bin.js \
-  --codesys-path "C:\path\to\CODESYS.exe" \
-  --codesys-profile "CODESYS V3.5 SP21 Patch 3" \
-  --mode headless
+hcp-mcp-persistent --mode headless
 ```
 
 ### 4. Test --detect flag
 ```bash
-node dist/bin.js --detect
+hcp-mcp-persistent --detect
 ```
 
-**Verify:** Lists installed CODESYS versions.
+**Verify:** Lists installed HCP Works3 versions.
 
 ### 5. Ctrl+C shutdown
 - Press Ctrl+C during persistent mode
-- Verify CODESYS shuts down cleanly
+- Verify HCP Works3 shuts down cleanly

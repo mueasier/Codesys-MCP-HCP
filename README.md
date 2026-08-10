@@ -1,6 +1,8 @@
-# codesys-mcp-persistent
+# hcp-mcp-persistent
 
-MCP server that exposes the CODESYS V3.5 IDE scripting API as 42 tools and 3 resources, with the CODESYS UI kept open across calls via a file-based IPC watcher.
+This project is forked from [codesys-mcp-persistent](https://github.com/luke-harriman/Codesys-MCP) and optimized for HCP Works3, a platform based on CODESYS.
+
+MCP server that exposes the HCP Works3 IDE scripting API as 42 tools and 3 resources, with the CODESYS UI kept open across calls via a file-based IPC watcher.
 
 Unlike headless-only wrappers that spawn a new `--noUI` CODESYS process per command, this server launches CODESYS with its UI visible and routes every tool call through a watcher script running inside that same instance. Changes appear in the IDE in real time and the user can interact with CODESYS alongside AI-driven automation.
 
@@ -8,14 +10,14 @@ Unlike headless-only wrappers that spawn a new `--noUI` CODESYS process per comm
 
 - Windows
 - Node.js 18+
-- HCP Works3 V1.4.0 with Scripting Addon 4.2.0.0 (primary supported target)
+- HCP Works3 V1.4.0 with Scripting Addon 4.2.0.0 installed separately (primary supported target)
 - Other CODESYS V3.5 installations may work through upstream compatibility, but this fork does not guarantee them.
 
 ## Install
 
 ```bash
-git clone <repository-url>
-cd Codesys-MCP
+git clone https://github.com/mueasier/HCPWORKS3-MCP.git
+cd HCPWORKS3-MCP
 npm install
 npm run build
 npm link
@@ -26,18 +28,18 @@ npm link
 `config.toml` (Codex):
 
 ```toml
-[mcp_servers.codesys_mcp]
+[mcp_servers.hcp_mcp]
 enabled = true
-command = "codesys-mcp-persistent"
-args = ["--codesys-path", "<HCPWORKS3_EXE_PATH>", "--codesys-profile", "HCP Works3 V1.4.0", "--mode", "persistent"]
+command = "hcp-mcp-persistent"
+args = ["--mode", "persistent"]
 ```
 
 ## CLI
 
 | Flag | Description | Default |
 |---|---|---|
-| `-p, --codesys-path <path>` | Path to `CODESYS.exe` | `$CODESYS_PATH` or `C:\Program Files\CODESYS 3.5.21.0\CODESYS\Common\CODESYS.exe` |
-| `-f, --codesys-profile <name>` | CODESYS profile name | `$CODESYS_PROFILE` or `CODESYS V3.5 SP21` |
+| `-p, --codesys-path <path>` | Path to `HCPWorks3.exe` | `$HCPWORKS3_PATH`, `$CODESYS_PATH`, or `C:\Program Files\HCPWorks3_V1.4.0\CODESYS\Common\HCPWorks3.exe` |
+| `-f, --codesys-profile <name>` | HCP Works3 profile name | `$HCPWORKS3_PROFILE`, `$CODESYS_PROFILE`, or `HCP Works3 V1.4.0` |
 | `-w, --workspace <dir>` | Workspace for relative paths | cwd |
 | `-m, --mode <mode>` | `persistent` or `headless` | `persistent` |
 | `--no-auto-launch` | Don't launch CODESYS on startup | auto-launch on |
@@ -49,11 +51,14 @@ args = ["--codesys-path", "<HCPWORKS3_EXE_PATH>", "--codesys-profile", "HCP Work
 | `--verbose` / `--debug` | Logging | - |
 
 Environment variables:
-- `CODESYS_PATH`, `CODESYS_PROFILE` — defaults for the corresponding flags
+- `HCPWORKS3_PATH`, `HCPWORKS3_PROFILE` - defaults for the corresponding flags
+- `CODESYS_PATH`, `CODESYS_PROFILE` - legacy aliases used when the HCP-specific variables are unset
 - `CODESYS_MCP_READY_TIMEOUT_MS` — watcher-ready deadline (default `180000`)
 - `CODESYS_MCP_ADOPTION_PROBE_TIMEOUT_MS` — watcher identity-probe deadline when adopting an existing session (default `5000`)
 
 ## Tools
+
+Not all tools are currently compatible with HCP. See the [compatibility list](https://github.com/mueasier/HCPWORKS3-MCP/blob/hcp_debug/HCP%20Works3%20%E5%B7%A5%E5%85%B7%E5%85%BC%E5%AE%B9%E6%80%A7%E5%88%97%E8%A1%A8.md) for verified behavior.
 
 ### Management
 
@@ -154,17 +159,17 @@ codesys://project/C:/Users/me/Documents/MyPLC.project/pou/Application/MyFB/Metho
 
 ## Execution modes
 
-**Persistent (default).** On launch, the server scans `%TEMP%/codesys-mcp-persistent/` for a live session left by a previous MCP server (matching profile, PID alive, `ready.signal` present) and adopts it. Otherwise it spawns `HCPWorks3.exe --runscript=watcher.py`. The startup script installs a WPF `DispatcherTimer` on the HCP UI thread, writes `ready.signal`, and returns immediately. Timer callbacks poll `commands/` every 50 ms and process one command at a time; results land in `results/`, where Node polls with exponential backoff (100ms to 1s). HCP remains available for normal user operations between synchronous tool callbacks.
+**Persistent (default).** On launch, the server scans `%TEMP%/codesys-mcp-persistent/` for a live session left by a previous MCP server (matching profile, PID alive, `ready.signal` present) and adopts it. The legacy directory name is retained so upgraded clients can adopt existing sessions. Otherwise it spawns `HCPWorks3.exe --runscript=watcher.py`. The startup script installs a WPF `DispatcherTimer` on the HCP UI thread, writes `ready.signal`, and returns immediately. Timer callbacks poll `commands/` every 50 ms and process one command at a time; results land in `results/`, where Node polls with exponential backoff (100ms to 1s). HCP remains available for normal user operations between synchronous tool callbacks.
 
 **Headless.** Each tool call spawns a new `--noUI` CODESYS process, runs the script, and exits. No UI. Used when `--mode headless` is set, when `--no-auto-launch` is used and `launch_codesys` hasn't been called, or when persistent launch fails and `--fallback-headless` is on.
 
 ## Detect installations
 
 ```bash
-codesys-mcp-persistent --detect
+hcp-mcp-persistent --detect
 ```
 
-Scans `Program Files` and `Program Files (x86)` for CODESYS installations.
+Scans `Program Files` and `Program Files (x86)` for HCP Works3 installations.
 
 ## Known limitations
 
@@ -181,7 +186,7 @@ Scans `Program Files` and `Program Files (x86)` for CODESYS installations.
 
 ## Troubleshooting
 
-**CODESYS not found** — verify with `--detect`. Executable is typically at `C:\Program Files\CODESYS 3.5.XX.X\CODESYS\Common\CODESYS.exe`.
+**HCP Works3 not found** - verify with `--detect`. The default executable is `C:\Program Files\HCPWorks3_V1.4.0\CODESYS\Common\HCPWorks3.exe`.
 
 **Every tool call returns `Marshal error: ... is no longer supported`** — the running HCP session still has watcher 0.3.x. Rebuild/reinstall this package, stop that persistent session, and launch a new one; `ready.signal` should report watcher 0.5.0 or newer.
 

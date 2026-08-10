@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Renamed the public CLI and package command to `hcp-mcp-persistent`, changed the default executable and profile to HCP Works3 V1.4.0, and retained `CODESYS_PATH` / `CODESYS_PROFILE` as legacy environment-variable aliases.
 - Split `compile_project` into explicit `incremental`, `clean`, and `clean_all` modes. Incremental is the safe default and calls only `build()`; `clean` calls application `clean()` followed by `build()`, while `clean_all` uses project `clean_all()` followed by `build()`. Clean modes are never selected implicitly because they can invalidate the current online-change context.
 - Replaced the persistent watcher's .NET background thread and removed `system.execute_on_primary_thread()` marshalling. Watcher 0.5.0 installs a WPF `DispatcherTimer` on the HCP UI thread, roots it in `AppDomain`, and returns from `--runscript`; timer callbacks execute one IPC command at a time with reentrancy and cancellation guards. This restores Addon 4.2 tool execution without leaving HCP in the blocking "executing script" state. The intermediate 0.4.2 primary-loop + `system.delay(50)` design was rejected because it prevented normal project editing and online interaction even though the message loop remained responsive.
 - Serialize persistent launches by CODESYS path and profile, validate ready signals, and adopt matching live sessions so concurrent Codex clients do not start duplicate IDE instances.

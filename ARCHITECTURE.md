@@ -121,6 +121,8 @@ timer.Start()
 # The --runscript startup script returns here.
 ```
 
+The legacy `codesys-mcp-persistent` directory prefix is intentionally retained after the public CLI rename so upgraded clients can discover and adopt existing persistent sessions.
+
 The WPF `DispatcherTimer` is created by the HCP startup script on UI thread 1, so its callbacks execute CODESYS scripting calls on that thread without `system.execute_on_primary_thread()`. `AppDomain` keeps the timer alive after `--runscript` returns. Returning is essential: a permanent loop using `system.delay()` services the Windows message loop but leaves HCP in its blocking "executing script" state, which disables normal project and online editing.
 
 The callback has a processing flag because command scripts may pump the UI message loop and produce a nested Tick. `KeyboardInterrupt` is caught around command execution and the timer callback so an HCP Cancel action does not remove the persistent watcher.
@@ -251,7 +253,7 @@ Fallback activates when:
 
 ## Differences from Original Toolkit
 
-| Aspect | @codesys/mcp-toolkit | codesys-mcp-persistent |
+| Aspect | @codesys/mcp-toolkit | hcp-mcp-persistent |
 |--------|---------------------|----------------------|
 | CODESYS UI | Hidden (`--noUI`) | Visible (persistent) or hidden (headless) |
 | Process lifetime | New process per command | Single long-running process |

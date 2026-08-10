@@ -1,10 +1,10 @@
 {
-  "name": "codesys-mcp-persistent",
+  "name": "hcp-mcp-persistent",
   "version": "0.6.3",
-  "description": "MCP server for CODESYS with persistent UI instance and file-based IPC",
+  "description": "MCP server for HCP Works3 with persistent UI instance and file-based IPC",
   "main": "dist/server.js",
   "bin": {
-    "codesys-mcp-persistent": "dist/bin.js"
+    "hcp-mcp-persistent": "dist/bin.js"
   },
   "files": [
     "dist/",
@@ -30,9 +30,9 @@
   "author": "luke-harriman",
   "repository": {
     "type": "git",
-    "url": "https://github.com/luke-harriman/Codesys-MCP.git"
+    "url": "https://github.com/mueasier/HCPWORKS3-MCP.git"
   },
-  "homepage": "https://github.com/luke-harriman/Codesys-MCP#readme",
+  "homepage": "https://github.com/mueasier/HCPWORKS3-MCP#readme",
   "license": "MIT",
   "engines": {
     "node": ">=18"
