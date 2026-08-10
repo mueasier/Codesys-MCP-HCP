@@ -4,7 +4,7 @@ import sys, scriptengine as script_engine, os, shutil, time, traceback
 #   - mode="name": ask CODESYS's ScriptEngine to instantiate a registered
 #                  template by TEMPLATE_NAME directly at PROJECT_FILE_PATH.
 # The "name" mode is what's required for templates that live inside the
-# CODESYS package manager (e.g. ifm AE3100), where no free-standing .project
+# CODESYS package manager for a vendor device, where no free-standing .project
 # file exists on disk for "path" mode to copy.
 TEMPLATE_MODE = "{TEMPLATE_MODE}"
 TEMPLATE_PROJECT_PATH = "{TEMPLATE_PROJECT_PATH}"

@@ -22,9 +22,9 @@
 - watcher：`0.5.2`
 - MCP 模式：`persistent`
 - MCP 工具数：42
-- 测试项目：`D:\WorkSpace\Code\Codesys\002-TestV17\soft_plc_v17\soft_plc_v17.project`
-- 编译回归项目：`D:\WorkSpace\Code\Codesys\005-STUTest\STUTest\STUTest0.6State.project`
-- 在线目标：`CODESYS Control Win V3 x64`，设备名 `DESKTOP-IAA32KD`
+- 测试项目：`<TEST_PROJECT_PATH>`
+- 编译回归项目：`<COMPILE_FIXTURE_PATH>`
+- 在线目标：`CODESYS Control Win V3 x64`，设备名 `<RUNTIME_NODE>`
 - 测试方式：只读工具在当前项目执行；离线 CRUD 和重构工具在由当前项目复制出的临时工程执行；在线工具经用户明确批准后直接作用于本地 Runtime；设备配置写入工具使用不存在的测试路径验证脚本路由和错误诊断，避免修改真实设备树。
 - 清理要求：测试 POU、DUT、GVL、文件夹、临时工程、归档和额外 HCP 进程均在测试后清理；当前项目重新打开，应用恢复运行并登出。
 
@@ -52,7 +52,7 @@
 | `launch_codesys` | 已运行时调用成功，HCP 进程数保持为 1 | 幂等行为正常；返回“launched successfully”的文案不能区分新建和复用。 |
 | `eval_python` | IronPython 代码在 UI 线程 1 执行成功 | 需要显式执行 `import scriptengine`；工具描述所称预置 `scriptengine` 全局变量与实测不符。 |
 | `get_codesys_status` | 返回 `ready`、`persistent`、PID 和 session | 持久化会话状态正常。 |
-| `get_current_project` | 返回 `soft_plc_v17.project`、完整项目路径和 `Dirty: false` | 无参数只读查询；不打开或切换项目。HCP 的 `projects.all` 包含内部 compiled-library，因此工具不返回误导性的项目计数。 |
+| `get_current_project` | 返回 `<TEST_PROJECT>.project`、对应项目路径和 dirty 状态 | 无参数只读查询；不打开或切换项目。HCP 的 `projects.all` 包含内部 compiled-library，因此工具不返回误导性的项目计数。 |
 | `open_project` | 当前项目和临时工程均成功打开 | HCP 只允许一个 primary project；切换前需要关闭当前 primary project。 |
 | `create_project` | 从指定 `.project` 文件复制、打开并保存临时工程 | 文件模板模式通过；注册模板名称模式未覆盖。 |
 | `save_project` | 当前项目和临时工程保存成功 | watcher 连续处理多次保存后仍正常。 |
@@ -65,36 +65,36 @@
 | `create_folder` | 项目文件夹创建成功 | 后续重命名和子对象创建正常。 |
 | `delete_object` | 测试 DUT 删除成功 | 仅删除本轮创建的临时对象。 |
 | `rename_object` | 测试文件夹重命名成功 | 项目保存正常。 |
-| `get_all_pou_code` | 读取到 12 个文本对象 | 中文声明和注释完整返回，UTF-8 结果链正常。 |
-| `compile_project` | 返回 95 条原始消息和 63 条诊断：26 个预编译错误、37 个警告 | 采用两阶段回调触发并采集 Build、Additional checks、Precompile 分类；26 个错误均来自未处于实际任务中的代码块，可按项目规则忽略；没有不可忽略的编译/构建错误。 |
-| `get_compile_messages` | 不重新编译即可返回同一组 95/63 条缓存结果 | 只读取当前已打开项目；分类名称和中文错误文本正确，无消息与解析失败可区分。 |
-| `search_code` | 返回正确的对象路径、行号和列号 | 测试符号返回 3 个预期命中；字面量模式按子串匹配。 |
+| `get_all_pou_code` | 成功读取多个文本对象 | 中文声明和注释完整返回，UTF-8 结果链正常。 |
+| `compile_project` | `incremental`、`clean`、`clean_all` 三种路径均实时触发成功；无参数调用日志仅执行 `build()` | 默认 `incremental`；`clean` 调用应用 `clean()` 后再 `build()`；`clean_all` 调用项目 `clean_all()` 后再 `build()`。清除模式必须由用户显式要求。实测 `clean()` 后在线变更状态失效，但未修改应用可通过无更新的 `Keep` 模式直接登录，无需下载。 |
+| `get_compile_messages` | 不重新编译即可返回同一组缓存诊断 | 只读取当前已打开项目；分类名称和中文错误文本正确，无消息与解析失败可区分。 |
+| `search_code` | 返回正确的对象路径、行号和列号 | 匿名测试符号返回预期命中；字面量模式按子串匹配。 |
 | `set_simulation_mode` | 启用和退出仿真均成功 | HCP 的 `is_simulation_mode` getter 始终返回 `None`，不能用于结果验证。 |
 | `connect_to_device` | 本地 Runtime 重启后连接成功，`Logged In: True` | 当前 Runtime 启用了认证，HCP 仍弹出用户名/密码窗口并需要人工输入；这属于认证集成限制，不是 watcher 故障。 |
 | `get_application_state` | 正确返回 `run`、`stop` 和登录状态 | 下载、停止、启动和登出后的状态均已验证。 |
-| `read_variable` | `test.b` 成功读取为 `FALSE` 和 `TRUE` | 本地 Runtime 在线验证。 |
-| `write_variable` | `test.b` 强制为 `TRUE` 并读回成功 | 测试后写回 `FALSE`，再调用 `set_unforce_value` 和 `force_prepared_values` 提交解除强制。 |
+| `read_variable` | `<TEST_BOOL>` 成功读取为 `FALSE` 和 `TRUE` | 本地 Runtime 在线验证。 |
+| `write_variable` | `<TEST_BOOL>` 强制为 `TRUE` 并读回成功 | 测试后写回 `FALSE`，再调用 `set_unforce_value` 和 `force_prepared_values` 提交解除强制。 |
 | `download_to_device` | `mode=auto` 下载成功 | 直接作用于本地 `CODESYS Control Win V3 x64`；下载后应用保持 `run`。 |
 | `start_stop_application` | 停止和启动均成功 | `stop` 状态已验证，最终恢复为 `run`。 |
 | `disconnect_from_device` | 真实登出成功 | 登出后返回 `State: run`、`Logged In: False`。 |
-| `find_references` | 返回 3 个预期引用 | 词边界验证确认旧符号为 0、新符号为 3。 |
-| `rename_symbol` | dry-run 和实际替换均成功 | 声明和实现共 3 处替换，保存后验证通过。 |
+| `find_references` | 返回预期引用 | 词边界验证确认旧符号无命中、新符号命中数量正确。 |
+| `rename_symbol` | dry-run 和实际替换均成功 | 声明和实现中的预期位置均已替换，保存后验证通过。 |
 | `add_library` | 使用限定占位符添加成功 | `Standard, * (System)` 成功；裸名可能无法解析。 |
 
 ## 部分可用
 
 | 工具 | Addon 4.2.0.0 实测结果 | 不完全兼容或未完整验证的原因 |
 |---|---|---|
-| `shutdown_codesys` | adoption 完成后成功关闭 PID 34960，进程实际退出 | 后台 adoption 尚未完成时立即调用仍可能假成功；启动器缺少最终 PID 存活校验。测试后已重新启动单一持久化客户端。 |
+| `shutdown_codesys` | adoption 完成后成功关闭 `<PID>`，进程实际退出 | 后台 adoption 尚未完成时立即调用仍可能假成功；启动器缺少最终 PID 存活校验。测试后已重新启动单一持久化客户端。 |
 | `list_project_templates` | 调用成功，返回 0 个模板 | `api_attempts=[]`、`filesystem_hits=0`；HCP 未暴露可枚举模板。 |
 | `set_credentials` | 接受非空凭据并返回默认凭据设置成功 | 后续登录仍弹出认证窗口，不能自动填入用户名和密码；实际连接依赖人工输入。 |
-| `list_device_repository` | 枚举到 393 个底层设备记录 | `device_id` 可见，但 `name`、`vendor`、`device_type`、`version` 等描述字段为空。 |
+| `list_device_repository` | 成功枚举底层设备记录 | `device_id` 可见，但 `name`、`vendor`、`device_type`、`version` 等描述字段为空。报告不记录本地设备标识值。 |
 | `map_io_channel` | 脚本执行并准确报告测试设备路径不存在 | 当前项目没有适合的可枚举 I/O 通道，未执行真实映射。 |
-| `inspect_device_node` | 读取到 `Device`、`Plc Logic` 和 `Resource Usage` | 参数数量为 0，描述器字段为空。 |
+| `inspect_device_node` | 成功读取匿名化的设备和逻辑节点 | 参数数量为 0，描述器字段为空；节点名称未写入报告。 |
 | `add_device` | 脚本执行并准确报告测试父路径不存在 | 未创建节点；设备仓库元数据不完整，无法构造完整有效请求。 |
 | `set_device_parameter` | 脚本执行并准确报告测试设备路径不存在 | 当前设备没有可枚举参数，未执行真实参数写入。 |
-| `monitor_variables` | `test.b` 在 250 ms/50 ms 请求中返回 4 个 `FALSE` 样本 | 内部持续 323 ms，样本时间为 0、149、157、166 ms，不满足固定 50 ms 间隔语义；核心读取有效。 |
-| `create_project_archive` | 成功创建 4,673,865 字节归档 | 核心归档功能正常，但脚本会先保存当前项目，存在未充分表达的持久化副作用；测试归档已清理。 |
+| `monitor_variables` | `<TEST_BOOL>` 在短周期请求中返回多个有效样本 | 实际样本间隔不满足固定周期语义；核心读取有效。 |
+| `create_project_archive` | 成功创建非空归档 | 核心归档功能正常，但脚本会先保存当前项目，存在未充分表达的持久化副作用；测试归档已清理。 |
 
 ## 完全不可用
 
@@ -109,12 +109,12 @@
 | 测试项 | 参数或对象 | 结果 |
 |---|---|---|
 | 凭据 | 当前 Runtime 用户 | `set_credentials` 返回成功，但 HCP 登录仍弹出认证窗口，需要人工填写。 |
-| 网关扫描 | `Gateway-1` | 扫描到唯一节点 `DESKTOP-IAA32KD`，节点地址 `0001`；重新绑定项目 `Device` 后连接成功。 |
+| 网关扫描 | `<GATEWAY_NAME>` | 扫描到 `<RUNTIME_NODE>`，节点地址 `<NODE_ADDRESS>`；重新绑定匿名化项目设备后连接成功。 |
 | 连接 | 当前项目设备 | Runtime 因授权掉线时返回明确连接失败；用户重启 Runtime 后重试成功。该失败不是 MCP 或 watcher 问题。 |
-| 应用状态 | `Application` | 登录后为 `run/True`；停止后为 `stop/True`；重新启动后恢复 `run/True`。 |
+| 应用状态 | `<APPLICATION>` | 登录、停止和重新启动后的状态转换均符合预期。 |
 | 下载 | `mode=auto` | 成功下载，应用保持运行。 |
-| 读取变量 | `test.b` | `FALSE`、强制后的 `TRUE` 和恢复后的 `FALSE` 均读回成功。 |
-| 写入变量 | `test.b` | 强制写入和两步解除强制成功，测试后未留下 `<Unf.>` 待提交状态。 |
+| 读取变量 | `<TEST_BOOL>` | `FALSE`、强制后的 `TRUE` 和恢复后的 `FALSE` 均读回成功。 |
+| 写入变量 | `<TEST_BOOL>` | 强制写入和两步解除强制成功，测试后未留下 `<Unf.>` 待提交状态。 |
 | 断开 | 当前项目 | 登出成功，最终状态为 `run/False`。 |
 
 当前 42 个 MCP 工具中没有“从设备上传项目或应用”的工具，因此不存在可执行的 upload 工具测试。

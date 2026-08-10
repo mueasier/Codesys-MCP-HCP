@@ -23,21 +23,13 @@ npm link
 
 ## Configure
 
-`.mcp.json` (Claude Code):
+`config.toml` (Codex):
 
-```json
-{
-  "mcpServers": {
-    "codesys": {
-      "command": "codesys-mcp-persistent",
-      "args": [
-        "--codesys-path", "C:\\Program Files\\CODESYS 3.5.20.0\\CODESYS\\Common\\CODESYS.exe",
-        "--codesys-profile", "CODESYS V3.5 SP20",
-        "--mode", "persistent"
-      ]
-    }
-  }
-}
+```toml
+[mcp_servers.codesys_mcp]
+enabled = true
+command = "codesys-mcp-persistent"
+args = ["--codesys-path", "<HCPWORKS3_EXE_PATH>", "--codesys-profile", "HCP Works3 V1.4.0", "--mode", "persistent"]
 ```
 
 ## CLI
@@ -81,7 +73,7 @@ Environment variables:
 | `create_project` | Create a new project. Defaults to copying CODESYS's installed `Standard.project`; pass `templatePath` to copy a specific `.project`, or `templateName` to instantiate a template registered with CODESYS's Template Manager |
 | `list_project_templates` | Enumerate templates from CODESYS's Template Manager and `%ProgramData%/CODESYS` |
 | `save_project` | Save the currently open project |
-| `compile_project` | Build, then collect category-specific errors and warnings after HCP publishes them (120s timeout) |
+| `compile_project` | Compile with `incremental` (default), `clean`, or `clean_all`, then collect category-specific diagnostics (120s timeout). Clean modes require explicit intent and can invalidate the current online-change context |
 | `get_compile_messages` | Retrieve cached category-specific compiler messages from the currently open project without rebuilding |
 
 ### POU / code authoring
@@ -203,7 +195,7 @@ Scans `Program Files` and `Program Files (x86)` for CODESYS installations.
 
 **Online tools fail** — they require a device/gateway configured (or `connect_to_device(ipAddress=...)`, or `set_simulation_mode(enable=true)`), a successful compile, and a reachable PLC.
 
-**`Network error: No route to host` from `connect_to_device`** even though `ping` works — V3 login routes by the gateway-scan node address (e.g. `0301.B0F7`), not by the IP-encoded form (`0192.0168.0083.0247`) that `set_gateway_and_address` stores from a raw IP. `connect_to_device` re-scans and re-sets the address before login; if it still fails, the gateway-to-runtime port (TCP 11740 by default) is probably blocked.
+**`Network error: No route to host` from `connect_to_device`** even though `ping` works — V3 login routes by the gateway-scan node address (`<NODE_ADDRESS>`), not by the `<IP_ENCODED_ADDRESS>` form that `set_gateway_and_address` stores from a raw IP. `connect_to_device` re-scans and re-sets the address before login; if it still fails, the gateway-to-runtime port (TCP 11740 by default) is probably blocked.
 
 ## Development
 

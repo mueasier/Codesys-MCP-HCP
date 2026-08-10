@@ -19,7 +19,7 @@ template edits also need the reconnect.
 ## Smoke sequence
 
 A test project with at least one Application + Device must already exist.
-The dev project for this repo is `TipTopCompletenessV2.project`.
+Refer to it only as `<dev-project>` in commands and recorded output; do not add its real name or path to this repository.
 
 | # | Tool call | Expected |
 |---|-----------|----------|

@@ -126,17 +126,45 @@ describe('E2E Script Preparation', () => {
     expect(script).not.toMatch(/\{[A-Z_]+\}/);
   });
 
-  it('compile_project script prepares with ensure_project_open', () => {
+  it.each(['incremental', 'clean', 'clean_all'] as const)(
+    'compile_project prepares the %s mode explicitly',
+    (mode) => {
+      const script = mgr.prepareScriptWithHelpers(
+        'compile_project',
+        { PROJECT_FILE_PATH: 'C:\\test.project', COMPILE_MODE: mode },
+        ['_text_utils', 'ensure_project_open', '_compile_messages']
+      );
+      expect(script).toContain('def ensure_project_open');
+      expect(script).toContain('def discover_compile_message_categories');
+      expect(script).toContain('97F48D64-A2A3-4856-B640-75C046E37EA9');
+      expect(script).toContain('clear_compile_message_categories(categories)');
+      expect(script).toContain(`COMPILE_MODE = "${mode}"`);
+      expect(script).toContain('target_app.build()');
+      expect(script).toContain('target_app.clean()');
+      expect(script).toContain('primary_project.clean_all()');
+      expect(script).not.toContain('target_app.rebuild()');
+      expect(script).not.toContain('target_app.clean_all()');
+      expect(script).not.toContain('target_app.generate_code()');
+      expect(script).not.toMatch(/\{[A-Z_]+\}/);
+    }
+  );
+
+  it('compile_project defaults to incremental mode in the MCP handler', () => {
+    const serverSource = fs.readFileSync(
+      path.join(__dirname, '..', '..', 'src', 'server.ts'),
+      'utf8'
+    );
+    expect(serverSource).toContain("const mode = args.mode ?? 'incremental';");
+  });
+
+  it('compile_project falls back to incremental during a rolling reconnect', () => {
     const script = mgr.prepareScriptWithHelpers(
       'compile_project',
       { PROJECT_FILE_PATH: 'C:\\test.project' },
       ['_text_utils', 'ensure_project_open', '_compile_messages']
     );
-    expect(script).toContain('def ensure_project_open');
-    expect(script).toContain('def discover_compile_message_categories');
-    expect(script).toContain('97F48D64-A2A3-4856-B640-75C046E37EA9');
-    expect(script).toContain('clear_compile_message_categories(categories)');
-    expect(script).toContain('build()');
+    expect(script).toContain('COMPILE_MODE = "{COMPILE_MODE}"');
+    expect(script).toContain('COMPILE_MODE = "incremental"');
   });
 
   it('get_compile_messages queries merged categories individually', () => {

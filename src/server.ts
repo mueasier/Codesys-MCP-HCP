@@ -416,7 +416,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
 
   s.tool(
     'create_project',
-    "Create a new CODESYS project from a template. By default copies the bundled Standard.project. Pass templatePath to copy a different .project file (Option A), or templateName to instantiate a template registered with CODESYS's Template Manager — e.g. an ifm AE3100 template from an installed device package (Option B). Use list_project_templates to discover valid templateName / templatePath values.",
+    "Create a CODESYS project from a bundled file or a template registered by an installed device package. Use list_project_templates to discover valid inputs.",
     {
       filePath: z.string().describe("Path where the new project file should be created."),
       templatePath: z.string().optional().describe("Optional path to a .project file to copy as the template. Use when you have a known-good reference project on disk."),
@@ -673,15 +673,22 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
 
   s.tool(
     'compile_project',
-    'Build the primary application, then return cached compiler errors and warnings after HCP publishes them.',
+    'Compile in incremental, clean, or clean_all mode, then return HCP-published diagnostics.',
     {
       projectFilePath: z.string().describe("Path to the project file containing the application to compile."),
+      mode: z.enum(['incremental', 'clean', 'clean_all']).optional().describe(
+        "Compile strategy. Defaults to 'incremental'. Clean modes require explicit user intent and can invalidate the current online-change context."
+      ),
     },
-    async (args: { projectFilePath: string }) => {
+    async (args: {
+      projectFilePath: string;
+      mode?: 'incremental' | 'clean' | 'clean_all';
+    }) => {
       const escaped = resolvePath(args.projectFilePath, workspaceDir);
+      const mode = args.mode ?? 'incremental';
       const script = scriptManager.prepareScriptWithHelpers(
         'compile_project',
-        { PROJECT_FILE_PATH: escaped },
+        { PROJECT_FILE_PATH: escaped, COMPILE_MODE: mode },
         ['_text_utils', 'ensure_project_open', '_compile_messages']
       );
       const triggerResult = await executor.executeScript(script, 120_000);
@@ -711,7 +718,7 @@ export async function startMcpServer(config: ServerConfig): Promise<void> {
       }
       return formatCompileMessageResponse(
         collected.data,
-        `Compilation complete for ${args.projectFilePath}.`
+        `Compilation complete for ${args.projectFilePath} (mode=${mode}).`
       );
     }
   );

@@ -19,7 +19,7 @@
 #   - resolve_device_address(primary_project)
 #       After the caller has set_gateway_and_address with a raw IP,
 #       scans the gateway and re-sets the device address to the
-#       Network/Block-Driver node form (e.g. "0301.B0F7") that the
+#       Network/Block-Driver node form (<NODE_ADDRESS>) that the
 #       login layer routes by. Without this step a real PLC login
 #       raises "Network error: No route to host" even when IP-level
 #       routing is fine.
@@ -31,8 +31,8 @@
 # helpers" trap for future maintainers.
 #
 # CODESYS coverage:
-#   - Verified against V3 SP16 Patch 5 (build 3.5.16.50) on an
-#     ifm AE3100 IIoT Controller.
+#   - Verified against V3 SP16 Patch 5 (build 3.5.16.50) on a
+#     vendor-specific controller.
 #   - The "Stack empty" workaround is V3-fragile because `_executor`
 #     is a private field on `_3S.CoDeSys.ScriptDriverOnline.ScriptOnline`.
 #     If a future SP renames it, with_executor degrades to a direct

@@ -12,7 +12,7 @@ try:
     # then resolve to the Network/Block-Driver node form via gateway
     # scan. set_gateway_and_address stores the raw IP encoded as
     # "0xxx.0xxx.0xxx.0xxx", but CODESYS V3 login routes by node form
-    # (e.g. "0301.B0F7"). Without the scan/resolve step the login layer
+    # (represented as <NODE_ADDRESS>). Without the scan/resolve step the login layer
     # raises "Network error: No route to host" even when IP routing is
     # fine. See resolve_device_address.py for the full explanation.
     if IP_ADDRESS:

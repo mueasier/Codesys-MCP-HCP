@@ -6,6 +6,12 @@ except ImportError:
     StringIO = None
 
 
+COMPILE_MODE = "{COMPILE_MODE}"
+if COMPILE_MODE.startswith('{') and COMPILE_MODE.endswith('}'):
+    # Keep an older in-memory MCP server safe during a rolling reconnect.
+    COMPILE_MODE = "incremental"
+
+
 _COMPILE_DEBUG_PATH = os.path.join(
     tempfile.gettempdir(), 'codesys-mcp-compile-debug.txt')
 _ORIG_STDOUT = sys.stdout
@@ -50,7 +56,11 @@ def _flush_compile_debug():
 
 
 try:
-    print("DEBUG: compile_project script: Project='%s'" % PROJECT_FILE_PATH)
+    if COMPILE_MODE not in ('incremental', 'clean', 'clean_all'):
+        raise ValueError("Unsupported compile mode '%s'." % COMPILE_MODE)
+
+    print("DEBUG: compile_project script: Project='%s' Mode='%s'" % (
+        PROJECT_FILE_PATH, COMPILE_MODE))
     primary_project = ensure_project_open(PROJECT_FILE_PATH)
     project_name = os.path.basename(PROJECT_FILE_PATH)
 
@@ -73,8 +83,7 @@ try:
             for child in primary_project.get_children(True):
                 if (hasattr(child, 'is_application')
                         and child.is_application
-                        and (hasattr(child, 'build')
-                             or hasattr(child, 'generate_code'))):
+                        and hasattr(child, 'build')):
                     target_app = child
                     app_name = getattr(
                         child, 'get_name', lambda: "Unnamed App")()
@@ -118,36 +127,36 @@ try:
     build_invoked = False
 
     if project_kind == "application":
-        if hasattr(target_app, 'clean'):
-            try:
-                target_app.clean()
-                print("DEBUG: target_app.clean() executed for '%s'." % app_name)
-            except Exception as error:
-                print("WARN: target_app.clean() raised: %s" % error)
-        if hasattr(target_app, 'clean_all'):
-            try:
-                target_app.clean_all()
-                print("DEBUG: target_app.clean_all() executed for '%s'." % app_name)
-            except Exception as error:
-                print("WARN: target_app.clean_all() raised: %s" % error)
-
-        if hasattr(target_app, 'build'):
-            try:
-                target_app.build()
-                build_invoked = True
-                print("DEBUG: build() executed for application '%s'." % app_name)
-            except Exception as error:
-                print("WARN: build() raised: %s" % error)
-        if hasattr(target_app, 'generate_code'):
-            try:
-                target_app.generate_code()
-                build_invoked = True
-                print("DEBUG: generate_code() executed for application '%s'." % (
-                    app_name))
-            except Exception as error:
-                print("WARN: generate_code() raised: %s" % error)
+        if COMPILE_MODE == 'incremental':
+            target_app.build()
+            print("DEBUG: incremental build() executed for '%s'." % app_name)
+        elif COMPILE_MODE == 'clean':
+            if not hasattr(target_app, 'clean'):
+                raise TypeError(
+                    "Application '%s' does not support clean()." % app_name)
+            target_app.clean()
+            print("DEBUG: clean() executed for '%s'." % app_name)
+            target_app.build()
+            print("DEBUG: build() after clean executed for '%s'." % app_name)
+        else:
+            if not hasattr(primary_project, 'clean_all'):
+                raise TypeError(
+                    "Project '%s' does not support clean_all()." % project_name)
+            primary_project.clean_all()
+            print("DEBUG: project clean_all() executed.")
+            target_app.build()
+            print("DEBUG: build() after clean_all executed for '%s'." % app_name)
+        build_invoked = True
 
     elif project_kind == "library":
+        if COMPILE_MODE in ('clean', 'clean_all'):
+            if not hasattr(primary_project, 'clean_all'):
+                raise TypeError(
+                    "Library '%s' does not support clean_all()." % project_name)
+            primary_project.clean_all()
+            print("DEBUG: library clean_all() executed for mode '%s'." % (
+                COMPILE_MODE))
+
         method_names = (
             'check_all_pool_objects',
             'checkall_pool_objects',
@@ -194,6 +203,7 @@ try:
                 app_name, project_kind))
 
     print("Compile Triggered For Application: %s" % app_name)
+    print("Compile Mode: %s" % COMPILE_MODE)
     print("In Project: %s" % project_name)
     print("SCRIPT_SUCCESS: Compilation triggered; collect messages next.")
     print("DEBUG: post-mortem debug trace at %s" % _COMPILE_DEBUG_PATH)
